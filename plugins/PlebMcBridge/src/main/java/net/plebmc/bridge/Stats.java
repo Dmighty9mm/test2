@@ -94,10 +94,16 @@ final class Stats {
 			plugin.getLogger().warning("Not sending stats to the website: " + problem() + ". See stats: in config.yml.");
 			return;
 		}
+		// a first look warms ajLeaderboards up, so the first real batch has every board
+		Bukkit.getScheduler().runTaskLater(plugin, this::leaderboards, 20L * 20);
 		Bukkit.getScheduler().runTaskTimer(plugin, this::sendAll, 20L * 60, 20L * every);
 		plugin.getLogger().info("Sending " + game + " stats (" + String.join(", ", values.keySet())
 				+ ") to the website through the proxy" + (direct ? " and straight to " + url : "") + ".");
 	}
+
+	/** when the last batch went out (ms) */
+	private long lastSent;
+	private boolean retrying;
 
 	/** On the main thread: the leaderboards' top players and everyone online, sent now. */
 	void sendAll() {
@@ -105,7 +111,26 @@ final class Stats {
 		for (Player p : Bukkit.getOnlinePlayers()) {
 			collect(p);
 		}
+		if (!Bukkit.getOnlinePlayers().isEmpty()) {
+			lastSent = System.currentTimeMillis();
+		}
 		flush();
+		// ajLeaderboards answers "loading" the first time a place is asked for: look again shortly after
+		if (boards.containsValue(0) && !retrying) {
+			retrying = true;
+			Bukkit.getScheduler().runTaskLater(plugin, () -> {
+				sendAll();
+				retrying = false;
+			}, 20L * 15);
+		}
+	}
+
+	/** Someone joined: when nothing went out for a while (an empty server can't send), send soon. */
+	void joined() {
+		if (enabled && System.currentTimeMillis() - lastSent > 60_000L) {
+			lastSent = System.currentTimeMillis();
+			Bukkit.getScheduler().runTaskLater(plugin, this::sendAll, 20L * 10);
+		}
 	}
 
 	private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
