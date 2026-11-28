@@ -83,6 +83,11 @@ final class PanelLink {
 		call("POST", "punishments", body);
 	}
 
+	/** A game server's stats ({game, labels, players}), for the panel's Stats and Leaderboards pages. */
+	void stats(Map<String, Object> body) throws IOException {
+		call("POST", "stats", body);
+	}
+
 	/** Changes queued by admins on the panel: [{id, target, action, args, by}] */
 	List<Map<?, ?>> commands() throws IOException {
 		Object c = call("GET", "commands", null).get("commands");

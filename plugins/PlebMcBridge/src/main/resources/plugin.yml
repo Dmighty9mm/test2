@@ -1,5 +1,5 @@
 name: PlebMcBridge
-version: 2.1.0
+version: 2.2.0
 main: net.plebmc.bridge.PlebMcBridge
 api-version: '1.13'
 description: Sends quest events to PlebMcShop on the proxy, and game stats to the PlebMc Panel
