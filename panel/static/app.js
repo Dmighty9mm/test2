@@ -39,6 +39,7 @@ const ICONS = {
   hammer: "M14 4l6 6-3 3-6-6 3-3zM11 7l-8 8 3 3 8-8",
   user: "M12 12a4 4 0 100-8 4 4 0 000 8zM4 21a8 8 0 0116 0",
   grid: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
+  server: "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01",
   users: "M9 11a4 4 0 100-8 4 4 0 000 8zM2 21a7 7 0 0114 0M16 3.5a4 4 0 010 7.5M18 14a7 7 0 014 7",
   clock: "M12 21a9 9 0 100-18 9 9 0 000 18zM12 7v5l3 2",
   bulb: "M9 18h6M10 21h4M12 3a6 6 0 00-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0012 3z",
@@ -292,9 +293,9 @@ function pager(container, load, render, opts = {}) {
 
 // [id, label, icon, needs: "me" (signed in), "admin" or "owner"]
 const NAV = [["home", "Home", "home"], ["downloads", "Download", "download"], ["leaderboard", "Leaderboards", "trophy"], ["stats", "Stats", "chart"], ["shop", "Shop", "bag"], ["news", "News", "megaphone"], ["vote", "Vote", "heart"]];
-const ADMIN_NAV = [["admin", "Dashboard", "grid"], ["players", "Players", "users"], ["ranks", "Ranks", "crown"], ["punishments", "Punishments", "shield"], ["announce", "Announcements", "megaphone"], ["ideas", "Ideas", "bulb"],
+const ADMIN_NAV = [["admin", "Dashboard", "grid"], ["server", "Server info", "server"], ["players", "Players", "users"], ["ranks", "Ranks", "crown"], ["punishments", "Punishments", "shield"], ["announce", "Announcements", "megaphone"], ["ideas", "Ideas", "bulb"],
   ["site", "Site content", "edit", "owner"], ["makers", "Cosmetic makers", "hammer"], ["publish", "Publish to shop", "upload"], ["client", "Updates", "refresh"], ["audit", "Admin log", "list"]];
-const ADMIN_VIEWS = new Set(["admin", "players", "player", "ranks", "rank", "punishments", "announce", "ideas", "site", "makers", "publish", "client", "audit"]);
+const ADMIN_VIEWS = new Set(["admin", "server", "players", "player", "ranks", "rank", "punishments", "announce", "ideas", "site", "makers", "publish", "client", "audit"]);
 // page headings: [first word, second word (in color), a line under it]
 const HEADS = {
   downloads: ["Get", "PlebClient", "Pick how you want to play. The first time you start it, make your PlebMc account on the start screen."],
@@ -776,6 +777,8 @@ async function homeView() {
       c.serverIp ? h("button", { class: "server", onclick: () => copyIp(c.serverIp), title: "Copy the server address" },
         h("img", { src: siteLogo(), alt: "" }),
         h("span", {}, h("b", {}, c.serverIp), h("small", {}, s.connected ? fmt(s.online) + " playing now · click to copy" : "Click to copy the address")), ping) : null),
+    (info.downloads || []).length > 1 ? h("a", { class: "hero-builds", href: "#downloads" }, h("span", {}, "Play it your way:"),
+      ...info.downloads.filter((d) => DL_INFO[d.kind]).map((d) => h("span", { class: "hb" }, dlLogo(d.kind), DL_INFO[d.kind].short))) : null,
     ann ? h("div", { style: "width:100%;max-width:760px;margin-top:10px;text-align:left" }, ann) : null,
     statBar(s, cl))));
 
@@ -1806,6 +1809,86 @@ async function playerRankCard(name, rank) {
 
 // ==================== admin: announcements ====================
 
+// ==================== server info (who is on, where, for how long) ====================
+
+/** "2 h 05 min", "14 min", "under a minute" */
+function howLong(secs) {
+  secs = Math.max(0, Math.floor(secs));
+  if (secs < 60) return "under a minute";
+  const d = Math.floor(secs / 86400), hrs = Math.floor((secs % 86400) / 3600), m = Math.floor((secs % 3600) / 60);
+  if (d) return d + " d " + hrs + " h";
+  return hrs ? hrs + " h " + String(m).padStart(2, "0") + " min" : m + " min";
+}
+
+/** Admins: the players online right now with their server and time online, and whether each game server's stats arrive. */
+async function serverView() {
+  let data = await api("admin/server");
+  let pick = "";
+  let skew = data.now - Date.now() / 1000; // the panel's clock next to this browser's
+  const root = h("div", {});
+  const draw = () => {
+    const now = Date.now() / 1000 + skew;
+    const servers = data.servers.filter((x) => x.name);
+    const shown = data.sessions.filter((x) => !pick || x.server === pick);
+    const onClient = data.sessions.filter((x) => x.client).length;
+    const longest = data.sessions.reduce((a, x) => (x.since && (!a || x.since < a.since) ? x : a), null);
+    const rows = shown.map((x) => h("tr", { class: "click", tabindex: "0", onclick: () => { location.hash = "#player?name=" + encodeURIComponent(x.name); },
+      onkeydown: (e) => { if (e.key === "Enter") location.hash = "#player?name=" + encodeURIComponent(x.name); } },
+    h("td", { class: "cr-lead" }, initial(x.name), x.name, x.rank ? h("span", { class: "pill" }, x.rank) : null),
+    h("td", { "data-label": "Server" }, x.server || h("span", { class: "muted" }, data.detail ? "connecting" : "?")),
+    h("td", { "data-label": "Online for", title: x.since ? "Since " + when(x.since) : "" }, x.since ? howLong(now - x.since) : h("span", { class: "muted" }, "?")),
+    h("td", { "data-label": "Playing on" }, x.client == null ? h("span", { class: "muted" }, "?") : x.client ? h("span", { class: "pill good" }, "PlebClient") : h("span", { class: "muted" }, "another client"))));
+    const chips = servers.length > 1 ? h("div", { class: "chips", style: "margin-bottom:10px" },
+      h("button", { class: "chip", "aria-pressed": String(!pick), onclick: () => { pick = ""; draw(); } }, "All servers (" + data.online + ")"),
+      ...servers.map((x) => h("button", { class: "chip", "aria-pressed": String(pick === x.name), onclick: () => { pick = x.name; draw(); } }, x.name + " (" + x.players + ")"))) : null;
+    const feed = (g) => {
+      const fresh = g.last && now - g.last < 3600;
+      const state = g.last ? (fresh ? "Arriving" : "Quiet") : g.checked ? "Linked, no numbers yet" : "Nothing received";
+      return h("tr", {}, h("td", { class: "cr-lead" }, h("span", { class: "dot" + (fresh ? " on" : "") }), g.title),
+        h("td", { "data-label": "Stats" }, h("span", { class: "pill" + (fresh ? " good" : g.last || g.checked ? "" : " locked") }, state)),
+        h("td", { "data-label": "Last stats", title: g.last ? when(g.last) : "" }, g.last ? ago(g.last) : "never"),
+        h("td", { class: "num", "data-label": "In the last batch" }, g.last ? fmt(g.players) + (g.players === 1 ? " player" : " players") : "–"),
+        h("td", { class: "num", "data-label": "Players with stats" }, fmt(g.tracked)));
+    };
+    const missing = data.stats.filter((g) => !g.last);
+    root.replaceChildren(...[
+      h("div", { class: "tiles" },
+        tile("server", "Proxy", data.connected ? "Connected" : "Not connected", "last heard " + ago(data.lastSync)),
+        tile("users", "Online now", fmt(data.online), servers.length ? servers.length + (servers.length === 1 ? " server" : " servers") : null),
+        tile("download", "On PlebClient", data.detail ? fmt(onClient) : "–", data.detail && data.online ? Math.round((onClient / data.online) * 100) + "% of players" : null),
+        tile("clock", "Longest session", longest ? howLong(now - longest.since) : "–", longest ? longest.name : null)),
+      !data.detail && data.connected ? h("p", { class: "notice" }, "The proxy runs an older PlebioAPI that only sends names. Put the newest PlebioAPI.jar on the proxy to see each player's server and time online.") : null,
+      servers.length ? card("Servers", h("div", { class: "srv-grid" }, ...servers.map((x) => h("button", { class: "srv" + (pick === x.name ? " on" : ""), onclick: () => { pick = pick === x.name ? "" : x.name; draw(); } },
+        h("span", { class: "dot" + (x.players ? " on" : "") }), h("b", {}, x.name), h("span", {}, fmt(x.players) + (x.players === 1 ? " player" : " players")),
+        h("i", { style: "width:" + (data.online ? Math.round((x.players / data.online) * 100) : 0) + "%" }))))) : null,
+      card(h("div", { class: "row", style: "width:100%" }, h("h2", {}, "Players online"), h("span", { class: "muted" }, shown.length + (pick ? " on " + pick : "")), h("span", { class: "spacer" }),
+        h("button", { class: "small ghost", onclick: refresh }, icon("refresh"), "Refresh")),
+      chips,
+      rows.length ? h("div", { class: "scroll" }, h("table", { class: "cardrows" }, h("thead", {}, h("tr", {}, h("th", {}, "Player"), h("th", {}, "Server"), h("th", {}, "Online for"), h("th", {}, "Playing on"))), h("tbody", {}, ...rows)))
+        : empty("users", data.connected ? "Nobody is online" + (pick ? " on " + pick : "") + " right now." : "The proxy isn't connected, so the panel can't see who is online.")),
+      card("Game stats arriving",
+        h("p", { class: "muted", style: "margin-top:0" }, "Each game server sends its players' stats here with the PlebMcBridge plugin. This is what the website has received."),
+        h("div", { class: "scroll" }, h("table", { class: "cardrows" }, h("thead", {}, h("tr", {}, h("th", {}, "Game"), h("th", {}, "Stats"), h("th", {}, "Last stats"), h("th", { class: "num" }, "In the last batch"), h("th", { class: "num" }, "Players with stats"))),
+          h("tbody", {}, ...data.stats.map(feed)))),
+        data.badKey ? h("p", { class: "notice" }, "A game server tried to send stats with the wrong key " + ago(data.badKey.at) + ". Its stats.key must be this panel's PANEL_STATS_KEY" + (data.badKey.set ? "." : " (which isn't set, so use the server key or set one).")) : null,
+        missing.length ? h("details", { class: "srv-help" }, h("summary", {}, "Nothing from " + missing.map((g) => g.title).join(" or ") + "? Check this on that game server"),
+          h("ol", {}, h("li", {}, "PlebMcBridge.jar (the newest one) and PlaceholderAPI are in its plugins folder."),
+            h("li", {}, "In plugins/PlebMcBridge/config.yml: ", h("code", {}, "stats.enabled: true"), ", ", h("code", {}, "stats.panel-url: " + location.origin), " and ", h("code", {}, "stats.key"), " is this panel's PANEL_STATS_KEY."),
+            h("li", {}, "Restart it and read the console: it says whether stats are on and whether the website took the key."),
+            h("li", {}, "Run ", h("code", {}, "/plebstats <player>"), " there. It shows every number it reads and what the website answered."))) : null)].filter(Boolean));
+  };
+  async function refresh() {
+    try { data = await api("admin/server"); skew = data.now - Date.now() / 1000; draw(); } catch (e) { toast(e.message, false); }
+  }
+  draw();
+  // keeps itself fresh while it is on screen
+  const timer = setInterval(() => {
+    if (!root.isConnected) { clearInterval(timer); return; }
+    if (!document.hidden) api("admin/server").then((r) => { data = r; skew = r.now - Date.now() / 1000; draw(); }).catch(() => {});
+  }, 15000);
+  return root;
+}
+
 // ==================== ideas (the staff's own board) ====================
 const IDEA_PRIORITY = { urgent: ["Urgent", "bad"], high: ["High", "warn"], medium: ["Medium", "admin"], low: ["Low", ""] };
 const IDEA_STATUS = { idea: "Idea", planned: "Planned", doing: "Working on it", done: "Done", dropped: "Dropped" };
@@ -2156,10 +2239,15 @@ function lightbox(i) {
 }
 
 const DL_INFO = {
-  offline: { icon: "globe", tag: "Easiest", needs: "Any modern browser", steps: ["Download the HTML file.", "Open it (double-click, or drag it into your browser).", "Make your account on the start screen and play."] },
-  wasm: { icon: "sparkle", tag: "Fastest", needs: "A recent Chrome or Edge", steps: ["Download and unzip it.", "Open index.html in Chrome or Edge.", "Make your account on the start screen and play."] },
-  "forge-1.8.9": { icon: "hammer", tag: "Java Edition", needs: "Minecraft Java with Forge 1.8.9", steps: ["Install Forge 1.8.9.", "Put the jar in your .minecraft/mods folder.", "Start Minecraft with the Forge profile."] },
+  offline: { logo: "js", made: "JavaScript", short: "Browser", file: "One .html file", tag: "Easiest", needs: "Any modern browser", steps: ["Download the HTML file.", "Open it (double-click, or drag it into your browser).", "Make your account on the start screen and play."] },
+  wasm: { logo: "wasm", made: "WebAssembly", short: "WASM", file: "One .html file", tag: "Fastest in a browser", needs: "A recent Chrome or Edge", steps: ["Download the HTML file.", "Open it in Chrome or Edge.", "Make your account on the start screen and play."] },
+  "forge-1.8.9": { logo: "forge", made: "Minecraft Forge", short: "Forge 1.8.9", file: "A .jar mod", tag: "Java Edition", needs: "Minecraft Java with Forge 1.8.9", steps: ["Install Forge 1.8.9.", "Put the jar in your .minecraft/mods folder.", "Start Minecraft with the Forge profile."] },
 };
+/** The logo of what a build runs on: JavaScript, WebAssembly or Minecraft Forge. */
+function dlLogo(kind, cls) {
+  const m = DL_INFO[kind];
+  return m ? h("img", { class: "dl-logo" + (cls ? " " + cls : ""), src: "/static/logos/" + m.logo + ".svg", alt: m.made + " logo", title: m.made }) : h("span", { class: "dl-ic" }, icon("download"));
+}
 
 /** PlebClient next to other clients. Visitors see it once an owner turned it on; owners always see the draft. */
 function compareBoard() {
@@ -2189,30 +2277,35 @@ async function downloadsView() {
   const c = content();
   const cl = info.client || {};
   const ip = c.serverIp;
-  const meta = (d) => DL_INFO[d.kind] || { icon: "download", tag: "", needs: "", steps: [] };
+  const meta = (d) => DL_INFO[d.kind] || { tag: "", needs: "", steps: [] };
   const btn = (d, big) => h("a", { class: "btn primary" + (big ? " big" : ""), href: "/api/dl/" + encodeURIComponent(d.kind), download: "" }, icon("download"), "Download");
   const steps = (d) => (meta(d).steps.length ? h("ol", { class: "dl-steps" }, ...meta(d).steps.map((s) => h("li", {}, s))) : null);
   const [top, ...rest] = list;
   const shot = "/static/home/client-menu.jpg";
+  const jump = (d) => { const el = document.getElementById("dl-" + d.kind); if (el) el.scrollIntoView({ behavior: stillOnly() ? "auto" : "smooth", block: "center" }); };
   return h("div", { class: "dl" },
-    h("section", { class: "dl-top" },
+    // every build at a glance, so nobody misses that there are three
+    list.length > 1 ? h("nav", { class: "dl-pick", "aria-label": "The versions of PlebClient" }, ...list.map((d, i) => h("button", { class: "dl-opt" + (i ? "" : " on"), onclick: () => jump(d) },
+      dlLogo(d.kind), h("span", {}, h("b", {}, meta(d).short || d.name), h("small", {}, i ? meta(d).tag || meta(d).needs : "Recommended"))))) : null,
+    h("section", { class: "dl-top", id: "dl-" + top.kind },
       h("div", { class: "dl-top-txt" },
         h("div", { class: "row", style: "gap:6px" }, h("span", { class: "tag hot" }, "Recommended"), meta(top).tag ? h("span", { class: "tag" }, meta(top).tag) : null,
           cl.latest ? h("span", { class: "tag" }, "v" + cl.latest) : null),
-        h("h2", {}, top.name), h("p", { class: "muted" }, top.help),
+        h("div", { class: "dl-name" }, dlLogo(top.kind), h("h2", {}, top.name)), h("p", { class: "muted" }, top.help),
         h("div", { class: "row" }, btn(top, true), meta(top).needs ? h("span", { class: "needs" }, icon("check"), meta(top).needs) : null),
         steps(top)),
       h("button", { class: "dl-top-pic", "aria-label": "See it bigger", onclick: () => lightbox(0) }, h("img", { src: shot, alt: "PlebClient's main menu", loading: "lazy" }))),
+    rest.length ? h("h2", { class: "dl-h" }, rest.length === 1 ? "One more way to play" : rest.length + " more ways to play") : null,
+    rest.length ? h("div", { class: "dl-grid" }, ...rest.map((d) => h("section", { class: "dl-card", id: "dl-" + d.kind },
+      dlLogo(d.kind),
+      h("div", { class: "dl-body" }, h("div", { class: "row", style: "gap:6px" }, meta(d).tag ? h("span", { class: "tag" }, meta(d).tag) : null, meta(d).file ? h("span", { class: "tag" }, meta(d).file) : null),
+        h("h3", {}, d.name), h("p", { class: "muted" }, d.help),
+        meta(d).needs ? h("span", { class: "needs" }, icon("check"), meta(d).needs) : null, steps(d)),
+      btn(d)))) : null,
     h("h2", { class: "dl-h" }, "A look inside"),
     h("div", { class: "gallery" }, ...CLIENT_SHOTS.map(([src, title, text], i) => h("button", { class: "gshot", onclick: () => lightbox(i) },
       h("img", { src, alt: title, loading: "lazy" }), h("span", {}, h("b", {}, title), h("small", {}, text))))),
     compareBoard(),
-    rest.length ? h("h2", { class: "dl-h" }, "Other ways to play") : null,
-    rest.length ? h("div", { class: "dl-grid" }, ...rest.map((d) => h("section", { class: "dl-card" },
-      h("div", { class: "dl-ic" }, icon(meta(d).icon)),
-      h("div", { class: "dl-body" }, meta(d).tag ? h("span", { class: "tag" }, meta(d).tag) : null, h("h3", {}, d.name), h("p", { class: "muted" }, d.help),
-        meta(d).needs ? h("span", { class: "needs" }, icon("check"), meta(d).needs) : null, steps(d)),
-      btn(d)))) : null,
     ip ? h("section", { class: "dl-join" }, h("img", { src: siteLogo(), alt: "" }),
       h("div", {}, h("b", {}, "Then join " + ip), h("small", {}, "Add it as a server in PlebClient, or in any Eaglercraft 1.8 client.")),
       h("button", { onclick: () => copyIp(ip) }, icon("copy"), "Copy address")) : null,
@@ -2518,6 +2611,7 @@ const VIEWS = {
   ranks: ["Ranks", ranksView, "admin"],
   rank: ["Rank", rankView, "admin"],
   announce: ["Announcements", announceView, "admin"],
+  server: ["Server info", serverView, "admin"],
   ideas: ["Ideas", ideasView, "admin"],
   punishments: ["Punishments", punishmentsView, "admin"],
   news: ["News", newsView],

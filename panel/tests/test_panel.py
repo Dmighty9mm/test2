@@ -439,6 +439,92 @@ class PanelLogic(unittest.TestCase):
         self.assertEqual(self.p.admin_player("Bob")["lastSeen"], now - 10)
         self.assertEqual(self.p.player_stats("Bob")["lastSeen"], now - 3600)
 
+    def test_server_info(self):
+        now = int(self.clock())
+        self.p.sync({"full": True, "players": [], "online": ["Bob", "Amy"], "servers": ["lobby", "plebnite", "plebrpg"], "sessions": [
+            {"name": "Bob", "server": "plebnite", "since": now - 3700, "client": True},
+            {"name": "Amy", "server": "lobby", "since": now - 60, "client": False}]})
+        r = self.p.server_info()
+        self.assertTrue(r["connected"] and r["detail"])
+        self.assertEqual(r["online"], 2)
+        self.assertEqual([(x["name"], x["server"], now - x["since"], x["client"]) for x in r["sessions"]],
+                         [("Amy", "lobby", 60, False), ("Bob", "plebnite", 3700, True)])
+        self.assertEqual(r["servers"], [{"name": "lobby", "players": 1}, {"name": "plebnite", "players": 1}, {"name": "plebrpg", "players": 0}])
+        # nothing arrived from the game servers yet
+        self.assertEqual([(g["id"], g["last"]) for g in r["stats"]], [("plebnite", 0), ("plebrpg", 0)])
+        # a game server checking its key (no players) is noted, and doesn't wipe the stats the pages show
+        before = self.p.stat_games()
+        self.assertEqual(self.p.put_stats({"game": "plebnite", "labels": {}, "players": []})["saved"], 0)
+        self.assertEqual(self.p.stat_games(), before)
+        g = self.p.server_info()["stats"][0]
+        self.assertEqual((g["last"], g["checked"]), (0, now))
+        self.p.put_stats({"game": "plebnite", "players": [{"name": "Bob", "stats": {"kills": 4, "normal_wins": 1}}]})
+        g = self.p.server_info()["stats"][0]
+        self.assertEqual((g["last"], g["players"], g["saved"], g["tracked"]), (now, 1, 2, 1))
+        # an older PlebioAPI only sends names
+        self.p.sync({"full": True, "players": [], "online": ["Bob"]})
+        r = self.p.server_info()
+        self.assertFalse(r["detail"])
+        self.assertEqual([(x["name"], x["since"]) for x in r["sessions"]], [("Bob", 0)])
+        # and nobody is listed once the proxy went quiet
+        self.clock.t += 600
+        self.assertEqual(self.p.server_info()["online"], 0)
+
+    def test_wasm_zip_gives_the_html_file(self):
+        import io, zipfile
+        from unittest import mock
+        made = []
+
+        def zipped(game):
+            b = io.BytesIO()
+            with zipfile.ZipFile(b, "w") as z:
+                z.writestr("index.html", "<html>loader</html>")
+                z.writestr("assets.epw", b"x" * 50)
+                if game:
+                    z.writestr("PlebClient_WASM_Offline.html", game)
+            return b.getvalue()
+
+        class Up(io.BytesIO):
+            def __init__(self, data):
+                super().__init__(data)
+                self.headers = {"Content-Length": str(len(data))}
+
+        def serve(data):
+            def urlopen(req, timeout=0):
+                made.append(req.full_url)
+                return Up(data)
+            return mock.patch.object(app.urllib.request, "urlopen", urlopen)
+
+        url = self.p.download_target("wasm")[0]
+        with serve(zipped("<html>the whole game</html>")):
+            path, name = self.p.html_from_zip("wasm", url)
+            self.assertEqual(name, "PlebClient_WASM_Offline.html")
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), b"<html>the whole game</html>")
+            self.p.html_from_zip("wasm", url)
+            self.assertEqual(len(made), 1)  # kept, not fetched for every player
+        self.clock.t += 700
+        with serve(zipped("<html>a newer build of it</html>")):  # a new build is picked up
+            path, name = self.p.html_from_zip("wasm", url)
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(), b"<html>a newer build of it</html>")
+        self.clock.t += 700
+        with mock.patch.object(app.urllib.request, "urlopen", side_effect=OSError("down")):
+            self.assertEqual(self.p.html_from_zip("wasm", url)[0], path)  # the host is down: still served
+        self.clock.t += 700
+        with serve(zipped(None)):  # a zip with only the loader: the zip itself is offered
+            self.assertIsNone(self.p.html_from_zip("wasm", url))
+        os.remove(path)
+
+    def test_old_download_words_move_on(self):
+        self.p.db.set_kv("download_links", {
+            "wasm": {"url": app.DOWNLOADS[1][3], "name": "PlebClient WASM", "help": "The faster web version. Unzip it and open index.html (needs a recent Chrome or Edge)."},
+            "forge-1.8.9": {"url": "https://gitflic.ru/project/mightymcyt/plebmc-client/blob/raw?file=PlebClient-Forge-1.8.9.zip", "name": "", "help": "My own words"}})
+        d = {x["kind"]: x for x in self.p.downloads()}
+        self.assertIn("one HTML file", d["wasm"]["help"])
+        self.assertTrue(d["forge-1.8.9"]["url"].endswith(".jar"))
+        self.assertEqual(d["forge-1.8.9"]["help"], "My own words")
+
     def test_ideas_board(self):
         mod = {"name": "Mod", "role": "admin"}
         self.assertEqual([s["name"] for s in self.p.ideas()["sections"]], ["PlebMc", "PlebNite", "PlebRPG", "Other"])
