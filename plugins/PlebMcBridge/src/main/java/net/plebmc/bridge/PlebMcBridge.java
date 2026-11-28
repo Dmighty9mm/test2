@@ -141,6 +141,9 @@ public final class PlebMcBridge extends JavaPlugin implements Listener {
 	@EventHandler(priority = EventPriority.MONITOR)
 	public void onJoin(PlayerJoinEvent e) {
 		Player p = e.getPlayer();
+		if (stats != null) {
+			stats.joined();
+		}
 		// a moment later: the proxy connection must be fully up to carry plugin messages
 		Bukkit.getScheduler().runTaskLater(this, () -> {
 			if (p.isOnline() && p.getWorld() != null) {
