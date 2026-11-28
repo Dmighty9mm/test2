@@ -1872,10 +1872,10 @@ async function serverView() {
           h("tbody", {}, ...data.stats.map(feed)))),
         data.badKey ? h("p", { class: "notice" }, "A game server tried to send stats with the wrong key " + ago(data.badKey.at) + ". Its stats.key must be this panel's PANEL_STATS_KEY" + (data.badKey.set ? "." : " (which isn't set, so use the server key or set one).")) : null,
         missing.length ? h("details", { class: "srv-help" }, h("summary", {}, "Nothing from " + missing.map((g) => g.title).join(" or ") + "? Check this on that game server"),
-          h("ol", {}, h("li", {}, "PlebMcBridge.jar (the newest one) and PlaceholderAPI are in its plugins folder."),
-            h("li", {}, "In plugins/PlebMcBridge/config.yml: ", h("code", {}, "stats.enabled: true"), ", ", h("code", {}, "stats.panel-url: " + location.origin), " and ", h("code", {}, "stats.key"), " is this panel's PANEL_STATS_KEY."),
-            h("li", {}, "Restart it and read the console: it says whether stats are on and whether the website took the key."),
-            h("li", {}, "Run ", h("code", {}, "/plebstats <player>"), " there. It shows every number it reads and what the website answered."))) : null)].filter(Boolean));
+          h("ol", {}, h("li", {}, "The newest PlebMcBridge.jar and PlaceholderAPI are in its plugins folder, and the newest PlebioAPI.jar is on the proxy. Nothing else needs setting up."),
+            h("li", {}, "Restart it, join it, and wait a minute: stats go out through the proxy while someone is online there."),
+            h("li", {}, "With ajLeaderboards on that server, the top players of each board are sent too, also the ones who are offline."),
+            h("li", {}, "Run ", h("code", {}, "/plebstats <player>"), " there. It shows every number it reads and how many players each ajLeaderboards board gave."))) : null)].filter(Boolean));
   };
   async function refresh() {
     try { data = await api("admin/server"); skew = data.now - Date.now() / 1000; draw(); } catch (e) { toast(e.message, false); }

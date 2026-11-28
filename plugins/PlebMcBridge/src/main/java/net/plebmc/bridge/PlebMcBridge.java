@@ -52,8 +52,7 @@ public final class PlebMcBridge extends JavaPlugin implements Listener {
 	@EventHandler(priority = EventPriority.MONITOR)
 	public void onQuit(PlayerQuitEvent e) {
 		if (stats != null && stats.enabled) {
-			stats.collect(e.getPlayer());
-			stats.flush();
+			stats.collect(e.getPlayer()); // goes out with the next batch (someone still online carries it)
 		}
 	}
 
@@ -79,8 +78,22 @@ public final class PlebMcBridge extends JavaPlugin implements Listener {
 			s.sendMessage(" §7" + id + ": " + (v == null ? "§cnothing (check " + stats.values.get(id) + ")" : "§f" + v));
 		}
 		if (stats.enabled) {
+			stats.leaderboards();
+			if (Bukkit.getPluginManager().getPlugin("ajLeaderboards") == null) {
+				s.sendMessage("§7ajLeaderboards isn't on this server, so only online players' stats are sent.");
+			} else {
+				StringBuilder b = new StringBuilder("§7From ajLeaderboards:");
+				for (java.util.Map.Entry<String, Integer> e : stats.boards.entrySet()) {
+					b.append(" §f").append(e.getKey()).append(e.getValue() > 0 ? " §a" : " §c").append(e.getValue());
+				}
+				s.sendMessage(b.toString());
+				if (stats.boards.containsValue(0)) {
+					s.sendMessage("§7A red 0 means ajLeaderboards has no board with that placeholder's name (see /ajlb list).");
+				}
+			}
 			stats.collect(p);
-			stats.flush(said -> s.sendMessage(said == null ? "§aThe panel saved them." : "§c" + said));
+			stats.flush(said -> s.sendMessage(said == null
+					? "§aSent through the proxy. The website's Admin > Server info shows when they arrive." : "§c" + said));
 		} else {
 			s.sendMessage("§cNot sent: " + stats.problem() + ".");
 		}
@@ -98,11 +111,16 @@ public final class PlebMcBridge extends JavaPlugin implements Listener {
 			json.append(",\"world\":\"").append(world.replace("\\", "").replace("\"", "")).append('"');
 		}
 		json.append('}');
+		sendRaw(p, json.toString());
+	}
+
+	/** One JSON message to PlebioAPI on the proxy, through {@code p}'s connection. */
+	void sendRaw(Player p, String json) {
 		try {
 			ByteArrayOutputStream bytes = new ByteArrayOutputStream();
 			DataOutputStream out = new DataOutputStream(bytes);
 			out.writeUTF(SUBCHANNEL);
-			out.writeUTF(json.toString());
+			out.writeUTF(json);
 			p.sendPluginMessage(this, "BungeeCord", bytes.toByteArray());
 		} catch (IOException | RuntimeException e) {
 			getLogger().warning("Could not send to the proxy: " + e);
