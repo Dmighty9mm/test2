@@ -71,14 +71,18 @@ public final class PlebMcBridge extends JavaPlugin implements Listener {
 		java.util.Map<String, Double> got = stats.read(p);
 		s.sendMessage("§b" + (stats.game.isEmpty() ? "(no game set)" : stats.game) + " stats for " + p.getName()
 				+ (stats.enabled ? "" : " §c(sending is off)"));
+		if (got.isEmpty() && Bukkit.getPluginManager().getPlugin("PlaceholderAPI") == null) {
+			s.sendMessage("§cPlaceholderAPI isn't installed on this server, so %placeholders% read as nothing.");
+		}
 		for (String id : stats.values.keySet()) {
 			Double v = got.get(id);
 			s.sendMessage(" §7" + id + ": " + (v == null ? "§cnothing (check " + stats.values.get(id) + ")" : "§f" + v));
 		}
 		if (stats.enabled) {
 			stats.collect(p);
-			stats.flush();
-			s.sendMessage("§aSent to the panel.");
+			stats.flush(said -> s.sendMessage(said == null ? "§aThe panel saved them." : "§c" + said));
+		} else {
+			s.sendMessage("§cNot sent: " + stats.problem() + ".");
 		}
 		return true;
 	}

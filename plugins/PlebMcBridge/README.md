@@ -21,7 +21,9 @@ Which quests an event counts for depends on the server it came from; see
 With `stats.enabled: true` in `config.yml`, it also sends this server's game stats (from
 PlaceholderAPI placeholders or vanilla statistics) to the PlebMc Panel's Stats and
 Leaderboards pages: online players every few minutes and when they leave. `/plebstats
-<player>` shows what is read for a player and sends it now. See `config.yml` for PlebNite
+<player>` shows what is read for a player, sends it now and says what the panel answered. `stats.panel-url` is the
+website's own address (`https://client.plebmc.top`) and `stats.key` its `PANEL_STATS_KEY`; the console says at start whether
+stats are on and whether the panel took the key, and the panel's **Server info** page shows what arrived. See `config.yml` for PlebNite
 and PlebRPG examples. Tests: `sh build.sh && javac -cp build/classes:build/stubs -d build/test
 test/net/plebmc/bridge/StatsTest.java && java -cp build/classes:build/stubs:build/test
 net.plebmc.bridge.StatsTest`.

@@ -559,6 +559,8 @@ public final class BungeeShop extends Plugin implements Listener {
 	}
 
 	/** Every 20 s: send the panel everyone's coins and cosmetics (when something changed, or each minute for who's online). */
+	private String syncedWhere = "";
+
 	private void syncPanel() {
 		PanelLink link = panelLink;
 		if (!accountsOn() || link == null) {
@@ -566,7 +568,8 @@ public final class BungeeShop extends Plugin implements Listener {
 		}
 		long v = core.store.version();
 		long now = System.currentTimeMillis();
-		if (v == syncedVersion && now - lastSync < 60_000) {
+		String where = core.whoIsWhere();
+		if (v == syncedVersion && where.equals(syncedWhere) && now - lastSync < 60_000) {
 			return;
 		}
 		try {
@@ -574,6 +577,7 @@ public final class BungeeShop extends Plugin implements Listener {
 			addRanks(snap);
 			List<String> need = link.sync(snap);
 			syncedVersion = v;
+			syncedWhere = where;
 			lastSync = now;
 			for (String h : need) {
 				byte[] b = core.asset(h);

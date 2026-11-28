@@ -107,6 +107,8 @@ final class ShopCore {
 	private final Map<UUID, String> worlds = new HashMap<>();
 	/** Players whose client speaks plebmc:shop (sent any shop message). */
 	private final java.util.Set<UUID> clients = new java.util.HashSet<>();
+	/** when each online player joined the network (ms), for the panel's server info page */
+	private final Map<UUID, Long> onlineSince = new java.util.HashMap<>();
 	private final Map<UUID, Long> lastAction = new HashMap<>();
 	/**
 	 * The PlebMc account role (player, admin, owner) of a signed-in player, or
@@ -206,6 +208,9 @@ final class ShopCore {
 	synchronized void connected(UUID p, String from, boolean firstJoin) {
 		Store.Data d = data(p);
 		long now = net.now();
+		if (firstJoin || !onlineSince.containsKey(p)) {
+			onlineSince.put(p, now);
+		}
 		worlds.remove(p);
 		String nm = net.name(p);
 		if (firstJoin && nm != null && pendingVotes.containsKey(nm.toLowerCase(Locale.ROOT))) {
@@ -275,6 +280,7 @@ final class ShopCore {
 		lastAction.remove(p);
 		worlds.remove(p);
 		clients.remove(p);
+		onlineSince.remove(p);
 		lastChat.remove(p);
 		Map<String, Object> gone = new LinkedHashMap<>();
 		gone.put(p.toString(), null);
@@ -1657,10 +1663,28 @@ final class ShopCore {
 			items.add(i);
 		}
 		List<String> online = new ArrayList<>();
-		for (UUID o : net.online()) {
+		// who is on which server and since when, for the panel's server info page
+		List<Map<String, Object>> sessions = new ArrayList<>();
+		List<UUID> here = net.online();
+		onlineSince.keySet().retainAll(here);
+		for (UUID o : here) {
 			String n = net.name(o);
 			if (n != null) {
 				online.add(n);
+				Map<String, Object> one = new LinkedHashMap<>();
+				one.put("name", n);
+				String server = net.server(o);
+				if (server != null) {
+					one.put("server", server);
+				}
+				Long since = onlineSince.get(o);
+				if (since == null) {
+					since = net.now();
+					onlineSince.put(o, since);
+				}
+				one.put("since", since / 1000);
+				one.put("client", clients.contains(o));
+				sessions.add(one);
 			}
 		}
 		Map<String, Object> m = new LinkedHashMap<>();
@@ -1668,8 +1692,20 @@ final class ShopCore {
 		m.put("players", players);
 		m.put("catalog", items);
 		m.put("online", online);
+		m.put("sessions", sessions);
+		m.put("servers", net.servers());
 		m.put("currency", currency);
 		return m;
+	}
+
+	/** Changes when someone joins, leaves or switches server, so the panel hears about it within seconds. */
+	synchronized String whoIsWhere() {
+		List<String> out = new ArrayList<>();
+		for (UUID o : net.online()) {
+			out.add(o + "@" + net.server(o));
+		}
+		java.util.Collections.sort(out);
+		return String.join(",", out);
 	}
 
 	synchronized List<String> tabComplete(String[] a) {

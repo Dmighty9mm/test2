@@ -27,6 +27,8 @@ final class Stats {
 
 	private final PlebMcBridge plugin;
 	final boolean enabled;
+	/** enabled: true in the config, even if something else is missing */
+	private final boolean wanted;
 	private final String url;
 	private final String key;
 	final String game;
@@ -60,12 +62,33 @@ final class Stats {
 				}
 			}
 		}
-		enabled = c != null && c.getBoolean("enabled", false) && !url.isEmpty() && !key.isEmpty() && !game.isEmpty()
-				&& !values.isEmpty();
+		wanted = c != null && c.getBoolean("enabled", false);
+		enabled = wanted && !url.isEmpty() && !key.isEmpty() && !game.isEmpty() && !values.isEmpty();
+	}
+
+	/** Why nothing is being sent, or null when stats are on. */
+	String problem() {
+		if (enabled) {
+			return null;
+		}
+		if (!wanted) {
+			return "stats.enabled is false";
+		}
+		if (url.isEmpty()) {
+			return "stats.panel-url is empty (it is the website's address, like https://client.plebmc.top)";
+		}
+		if (key.isEmpty()) {
+			return "stats.key is empty (put the panel's PANEL_STATS_KEY there)";
+		}
+		if (game.isEmpty()) {
+			return "stats.game is empty (plebnite, plebrpg, ...)";
+		}
+		return "stats.values is empty";
 	}
 
 	void start() {
 		if (!enabled) {
+			plugin.getLogger().warning("Not sending stats to the website: " + problem() + ". See stats: in config.yml.");
 			return;
 		}
 		Bukkit.getScheduler().runTaskTimer(plugin, () -> {
@@ -75,6 +98,15 @@ final class Stats {
 			flush();
 		}, 20L * 60, 20L * every);
 		plugin.getLogger().info("Sending " + game + " stats (" + String.join(", ", values.keySet()) + ") to " + url);
+		// say right away whether the panel takes our key, instead of finding out when the first player leaves
+		Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+			String said = post(json(game, labels, new LinkedHashMap<>()));
+			if (said == null) {
+				plugin.getLogger().info("The panel at " + url + " accepts our stats.");
+			} else {
+				plugin.getLogger().warning(said);
+			}
+		});
 	}
 
 	/** On the main thread: read one player's stats now. */
@@ -193,12 +225,28 @@ final class Stats {
 
 	/** On the main thread: send what was collected (off the main thread). */
 	void flush() {
+		flush(null);
+	}
+
+	/** The same, and tells {@code then} how it went (null = the panel took it). */
+	void flush(java.util.function.Consumer<String> then) {
 		if (!enabled || pending.isEmpty()) {
+			if (then != null) {
+				then.accept(enabled ? "Nothing to send: none of the stats gave a number." : "Sending is off: " + problem());
+			}
 			return;
 		}
 		String body = json(game, labels, pending);
 		pending.clear();
-		Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> post(body));
+		Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+			String said = post(body);
+			if (said != null) {
+				warn(said);
+			}
+			if (then != null) {
+				then.accept(said);
+			}
+		});
 	}
 
 	static String json(String game, Map<String, String> labels, Map<String, Map<String, Double>> players) {
@@ -239,26 +287,44 @@ final class Stats {
 		return b.append('"').toString();
 	}
 
-	private void post(String body) {
+	/** Sends one batch. Null when the panel saved it, or what went wrong in words an owner can act on. */
+	private String post(String body) {
 		try {
 			HttpURLConnection c = (HttpURLConnection) new URL(url + "/api/server/stats").openConnection();
 			c.setRequestMethod("POST");
 			c.setConnectTimeout(5000);
 			c.setReadTimeout(10000);
 			c.setDoOutput(true);
+			c.setInstanceFollowRedirects(false);
 			c.setRequestProperty("Content-Type", "application/json");
 			c.setRequestProperty("Authorization", "Bearer " + key);
+			// some web hosts turn away Java's own "Java/1.8" agent
+			c.setRequestProperty("User-Agent", "PlebMcBridge");
 			try (OutputStream out = c.getOutputStream()) {
 				out.write(body.getBytes(StandardCharsets.UTF_8));
 			}
 			int code = c.getResponseCode();
-			if (code != 200) {
-				warn("The panel said " + code + " to our stats" + (code == 401 ? " (check stats.key)" : ""));
-			}
+			String type = String.valueOf(c.getContentType());
 			c.disconnect();
+			return answer(code, type, url);
 		} catch (Exception e) {
-			warn("Could not send stats to the panel: " + e);
+			return "Could not reach the panel at " + url + " (" + e + "). Check stats.panel-url.";
 		}
+	}
+
+	/** What a reply to our stats means: null when they were saved. */
+	static String answer(int code, String type, String url) {
+		if (code == 200 && type.toLowerCase(Locale.ROOT).contains("json")) {
+			return null;
+		}
+		if (code == 401) {
+			return "The panel refused stats.key. It must be the panel's PANEL_STATS_KEY.";
+		}
+		if (code == 200 || code == 404 || code == 405 || (code >= 300 && code < 400)) {
+			return "There is no PlebMc panel at " + url + " (it answered " + code
+					+ "). Set stats.panel-url to the website's own address, like https://client.plebmc.top";
+		}
+		return "The panel said " + code + " to our stats.";
 	}
 
 	private void warn(String m) {

@@ -3,7 +3,7 @@
 # stats: send this server's game stats to the PlebMc Panel, which shows each
 # player's stats and a leaderboard for every stat.
 #   game:      plebnite, plebrpg, or another short name (one per server)
-#   panel-url: the panel's address, like https://plebmc.top
+#   panel-url: the website's address (where the panel runs), like https://client.plebmc.top
 #   key:       the panel's PANEL_STATS_KEY (it can only send stats)
 #   values:    stat id: where its number comes from
 #              '%placeholder%'        a PlaceholderAPI placeholder
@@ -11,11 +11,12 @@
 #              add ' / 20' to divide (PLAY_ONE_MINUTE is in ticks: / 20 gives seconds)
 #              Stats whose id ends in "time" are shown as hours on the panel.
 #              Use {value: '...', label: 'Name on the panel'} to name a stat.
-# /plebstats <player> shows what a player's stats read as, and sends them.
+# /plebstats <player> shows what a player's stats read as, sends them, and says what the panel answered.
+# The console also says at start whether stats are on and whether the panel takes the key.
 stats:
   enabled: false
   game: plebnite
-  panel-url: https://plebmc.top
+  panel-url: https://client.plebmc.top
   key: ''
   every-seconds: 300
   values:

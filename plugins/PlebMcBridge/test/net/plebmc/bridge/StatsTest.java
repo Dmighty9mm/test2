@@ -24,6 +24,10 @@ public final class StatsTest {
 		eq(null, Stats.number("none"), "no number");
 		eq(5.0, Stats.value(null, "100 / 20"), "divide");
 		eq(null, Stats.value(null, "%not_here%"), "no papi");
+		eq(null, Stats.answer(200, "application/json", "https://x"), "saved");
+		eq(true, Stats.answer(401, "application/json", "https://x").contains("PANEL_STATS_KEY"), "bad key");
+		eq(true, Stats.answer(200, "text/html", "https://x").contains("no PlebMc panel"), "a website that isn't the panel");
+		eq(true, Stats.answer(301, "null", "https://x").contains("panel-url"), "redirect");
 		Map<String, Map<String, Double>> pl = new LinkedHashMap<>();
 		Map<String, Double> s = new LinkedHashMap<>();
 		s.put("kills", 10.0);

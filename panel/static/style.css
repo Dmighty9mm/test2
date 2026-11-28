@@ -833,3 +833,34 @@ tr.pun.s-expired td, tr.pun.s-removed td { opacity: .72; }
 .cmp .scroll { display: block; overflow-x: auto; }
 .cmp-edit th button { display: block; margin-top: 4px; }
 .cmp-edit td:first-child { min-width: 240px; }
+
+/* ---------- downloads: every build with its own logo ---------- */
+.dl-logo { width: 52px; height: 52px; flex: none; display: block; box-shadow: 4px 4px 0 rgba(0, 0, 0, .45); }
+.dl-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0 0 22px; }
+.dl-opt { display: flex; align-items: center; gap: 12px; padding: 12px 14px; background: var(--card); border: 2px solid var(--line); color: var(--fg); text-align: left; cursor: pointer; box-shadow: none; min-width: 0; }
+.dl-opt:hover, .dl-opt.on { border-color: var(--accent-line); }
+.dl-opt .dl-logo { width: 38px; height: 38px; box-shadow: none; }
+.dl-opt span { display: grid; min-width: 0; }
+.dl-opt b { font: 400 24px/1 var(--display); letter-spacing: .5px; }
+.dl-opt small { color: var(--muted); font-size: 12.5px; }
+.dl-opt.on small { color: var(--accent); }
+.dl-name { display: flex; align-items: center; gap: 16px; }
+.dl-name .dl-logo { width: 60px; height: 60px; }
+.hero-builds { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; margin-top: 14px; color: var(--muted); font-size: 13.5px; text-decoration: none; }
+.hero-builds .hb { display: inline-flex; align-items: center; gap: 7px; color: var(--fg); font-weight: 600; }
+.hero-builds .dl-logo { width: 22px; height: 22px; box-shadow: none; }
+.hero-builds:hover .hb { color: var(--accent); }
+@media (max-width: 560px) { .dl-pick { grid-template-columns: minmax(0, 1fr); gap: 8px; } .dl-name .dl-logo { width: 46px; height: 46px; } }
+
+/* ---------- server info ---------- */
+.notice { margin: 12px 0; padding: 10px 14px; background: rgba(240, 180, 60, .1); border: 1px solid rgba(240, 180, 60, .45); color: var(--fg); font-size: 14px; }
+.srv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; }
+.srv { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 2px 8px; padding: 12px 14px 16px; background: var(--card2); border: 1px solid var(--line2); color: var(--fg); text-align: left; cursor: pointer; box-shadow: none; overflow: hidden; }
+.srv:hover, .srv.on { border-color: var(--accent-line); }
+.srv b { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srv > span:not(.dot) { grid-column: 2; color: var(--muted); font-size: 13px; }
+.srv i { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); }
+.srv-help { margin-top: 12px; font-size: 14px; }
+.srv-help summary { cursor: pointer; color: var(--accent); }
+.srv-help ol { margin: 10px 0 0; padding-left: 20px; display: grid; gap: 6px; color: var(--muted); }
+.srv-help code { background: var(--card2); padding: 1px 5px; overflow-wrap: anywhere; }
