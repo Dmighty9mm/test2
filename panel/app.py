@@ -42,6 +42,7 @@ import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 from http import HTTPStatus
@@ -51,6 +52,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 import urllib.parse
 import urllib.error
 import urllib.request
+import zipfile
 import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -77,11 +79,18 @@ PERM_NODE = re.compile(r"[A-Za-z0-9_.*-]{1,200}")
 DOWNLOADS = (
     ("offline", "PlebClient JS", "One HTML file. Open it in your browser and play, no install.",
      "https://gitflic.ru/project/mightymcyt/plebmc-client/blob/raw?file=PlebClient_Offline.html"),
-    ("wasm", "PlebClient WASM", "The faster web version. Unzip it and open index.html (needs a recent Chrome or Edge).",
+    ("wasm", "PlebClient WASM", "The faster web version, also one HTML file. Open it in a recent Chrome or Edge.",
      "https://gitflic.ru/project/mightymcyt/plebmc-client/blob/raw?file=PlebClient_WASM.zip"),
-    ("forge-1.8.9", "PlebClient for Forge 1.8.9", "Install Forge 1.8.9, then put the jar in your .minecraft/mods folder.",
-     "https://gitflic.ru/project/mightymcyt/plebmc-client/blob/raw?file=PlebClient-Forge-1.8.9.zip"),
+    ("forge-1.8.9", "PlebClient for Forge 1.8.9", "For Minecraft Java Edition. Install Forge 1.8.9, then put the jar in your .minecraft/mods folder.",
+     "https://gitflic.ru/project/mightymcyt/plebmc-client/blob/raw?file=PlebClient-Forge-1.8.9.jar"),
 )
+# what these said before, so a panel that saved the old words or links moves on to the new ones
+OLD_DOWNLOAD_VALUES = {
+    "The faster web version. Unzip it and open index.html (needs a recent Chrome or Edge).",
+    "Install Forge 1.8.9, then put the jar in your .minecraft/mods folder.",
+    "https://gitflic.ru/project/mightymcyt/plebmc-client/blob/raw?file=PlebClient-Forge-1.8.9.zip",
+}
+MAX_DOWNLOAD_ZIP = 300 * 1024 * 1024
 
 
 def clean_item(i):
@@ -726,6 +735,8 @@ class Panel:
         self.signup_throttle = Throttle(max_fails=cfg.client_registrations_per_hour, window=3600, clock=clock)
         # names waiting for a skin lookup
         self.skin_lock = threading.Lock()
+        # one unpacking of a zipped download at a time
+        self.zip_lock = threading.Lock()
         self.skin_queue = []
         self.skin_thread = None
         self.skin_pause = 1.5
@@ -1041,7 +1052,18 @@ class Panel:
                 self.db.run("DELETE FROM assets WHERE hash=?", h)
         if isinstance(body.get("online"), list):
             names = [str(n) for n in body["online"]][:5000]
-            self.db.set_kv("online", {"at": now, "players": names})
+            sessions = []
+            for x in (body.get("sessions") if isinstance(body.get("sessions"), list) else [])[:5000]:
+                if isinstance(x, dict) and x.get("name"):
+                    try:
+                        since = int(x.get("since") or 0)
+                    except (TypeError, ValueError):
+                        since = 0
+                    sessions.append({"name": str(x["name"])[:16], "server": str(x.get("server") or "")[:40],
+                                     "since": since if 0 < since <= now + 300 else now, "client": bool(x.get("client"))})
+            servers = [str(x)[:40] for x in (body.get("servers") if isinstance(body.get("servers"), list) else [])][:100]
+            self.db.set_kv("online", {"at": now, "players": names, "sessions": sessions, "servers": servers,
+                                      "detail": isinstance(body.get("sessions"), list)})
             for n in names:  # online right now = seen now
                 self.db.run("UPDATE players SET last_seen=? WHERE name_key=?", now, n.lower()[:32])
         if body.get("currency"):
@@ -1143,6 +1165,40 @@ class Panel:
         last = self.db.get_kv("last_sync", 0)
         return {"connected": self.now() - last < 180, "lastSync": last, "online": len(self.online()),
                 "currency": self.db.get_kv("currency", "PlebMc Coins")}
+
+    def server_info(self):
+        """The admins' Server info page: who is on, on which server and for how long, and what the game servers send."""
+        now = self.now()
+        o = self.db.get_kv("online", {"at": 0, "players": []})
+        last = self.db.get_kv("last_sync", 0)
+        live = now - o.get("at", 0) < 180
+        sessions = o.get("sessions") or []
+        if not o.get("detail"):  # an older PlebioAPI only sends names
+            sessions = [{"name": n, "server": "", "since": 0, "client": None} for n in o.get("players", [])]
+        sessions = sessions if live else []
+        ranks = {}
+        for x in sessions:
+            x["rank"] = ranks.setdefault(x["name"].lower(), self.rank_of(x["name"]))
+        counts = {}
+        for x in sessions:
+            counts[x["server"]] = counts.get(x["server"], 0) + 1
+        servers = [{"name": n, "players": counts.pop(n, 0)} for n in (o.get("servers") or [])]
+        servers += [{"name": n, "players": c} for n, c in sorted(counts.items()) if n]
+        feeds = self.db.get_kv("stat_feeds", {})
+        games = self.db.get_kv("stat_games", {})
+        stats = []
+        for gid in sorted(set(GAME_ORDER) | set(games) | set(feeds), key=lambda g: (GAME_ORDER.index(g) if g in GAME_ORDER else 99, g)):
+            if gid == "plebmc" and gid not in feeds:
+                continue
+            f = feeds.get(gid) or {}
+            stats.append({"id": gid, "title": (games.get(gid) or {}).get("title") or GAME_TITLES.get(gid, gid),
+                          "last": f.get("at") or (games.get(gid) or {}).get("updated") or 0, "players": f.get("players", 0),
+                          "saved": f.get("saved", 0), "checked": f.get("checked", 0),
+                          "tracked": self.db.one("SELECT COUNT(DISTINCT name_key) n FROM stats WHERE game=?", gid)["n"]})
+        return {"ok": True, "now": now, "connected": now - last < 180, "lastSync": last, "detail": bool(o.get("detail")),
+                "online": len(sessions), "sessions": sorted(sessions, key=lambda x: (x["server"], x["since"], x["name"].lower())),
+                "servers": servers, "stats": stats, "badKey": self.db.get_kv("stat_bad_key", None),
+                "statsKeySet": bool(self.cfg.stats_key or self.cfg.server_key)}
 
     # ---------- queued changes (applied by PlebioAPI) ----------
 
@@ -1399,7 +1455,7 @@ class Panel:
             {"id": "items", "label": "Cosmetics owned"}, {"id": "streak", "label": "Daily streak"}]
             + [st for st in (games.get("plebmc") or {}).get("stats", [])]}]
         for gid, stats in DEFAULT_GAME_STATS.items():
-            if gid not in games:
+            if not (games.get(gid) or {}).get("stats"):
                 games[gid] = {"title": GAME_TITLES[gid], "stats": [
                     {"id": sid, "label": label, **({"kind": "time"} if sid.endswith("time") else {})} for sid, label in stats]}
         for gid in sorted(games, key=lambda g: (GAME_ORDER.index(g) if g in GAME_ORDER else 99, g)):
@@ -1467,6 +1523,16 @@ class Panel:
             st["label"] = str(lab)[:32] if lab else st.get("label") or st["id"].replace("_", " ").title()
             if st["id"].endswith("time") or st["id"].endswith("playtime"):
                 st["kind"] = "time"
+        # what each game server last sent, for the admins' Server info page
+        feeds = self.db.get_kv("stat_feeds", {})
+        f = feeds.get(gid) or {}
+        f["checked"] = now
+        if rows:
+            f.update(at=now, players=len({r[1] for r in rows}), saved=len(rows))
+        feeds[gid] = f
+        self.db.set_kv("stat_feeds", feeds)
+        if not rows:  # a game server checking its key, or nobody had a number
+            return {"ok": True, "saved": 0}
         g["updated"] = now
         games[gid] = g
         with self.db.tx() as c:
@@ -1558,6 +1624,7 @@ class Panel:
             v = saved.get(k, {})
             if isinstance(v, str):  # saved before names could be changed
                 v = {"url": v}
+            v = {a: b for a, b in v.items() if b not in OLD_DOWNLOAD_VALUES}
             out.append({"kind": k, "name": v.get("name") or n, "help": v.get("help") or h, "url": v.get("url", url)})
         return out
 
@@ -1570,6 +1637,69 @@ class Panel:
         name = (parse_qs(u.query).get("file") or [""])[0] or unquote(u.path.rsplit("/", 1)[-1])
         name = re.sub(r"[^A-Za-z0-9._ -]", "_", os.path.basename(name))[:100] or "PlebClient"
         return d["url"], name, name.lower().endswith((".html", ".htm"))
+
+    def download_dir(self):
+        base = os.path.dirname(os.path.abspath(self.cfg.db)) if self.cfg.db and self.cfg.db != ":memory:" else tempfile.gettempdir()
+        d = os.path.join(base, "downloads")
+        os.makedirs(d, exist_ok=True)
+        return d
+
+    def html_from_zip(self, kind, url):
+        """The WASM build is hosted as a zip with the whole game as one HTML file inside. Players get that file,
+        not the zip: (path, file name) of it, unpacked once per build, or None when the zip has no such file."""
+        with self.zip_lock:
+            cache = self.db.get_kv("download_cache", {})
+            c = cache.get(kind) or {}
+            path = os.path.join(self.download_dir(), re.sub(r"[^a-z0-9.-]", "", kind) + ".html")
+            have = c.get("url") == url and (c.get("none") or os.path.isfile(path))
+            answer = lambda: None if c.get("none") else (path, c.get("name") or "PlebClient.html")
+            if have and self.now() - c.get("checked", 0) < 600:
+                return answer()
+            try:
+                up = urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "PlebMc-Panel"}), timeout=30)
+            except Exception:
+                if have:  # the host is down: the build we already have is still good
+                    return answer()
+                raise ApiError(502, "The download host didn't answer. Try again in a bit.")
+            with up:
+                mark = "%s %s %s" % (up.headers.get("Content-Length"), up.headers.get("ETag"), up.headers.get("Last-Modified"))
+                if have and c.get("mark") == mark and up.headers.get("Content-Length"):
+                    c["checked"] = self.now()
+                    cache[kind] = c
+                    self.db.set_kv("download_cache", cache)
+                    return answer()
+                tmp = path + ".zip.part"
+                try:
+                    size = 0
+                    with open(tmp, "wb") as f:
+                        while True:
+                            chunk = up.read(256 * 1024)
+                            if not chunk:
+                                break
+                            size += len(chunk)
+                            if size > MAX_DOWNLOAD_ZIP:
+                                raise ApiError(502, "That download is too big.")
+                            f.write(chunk)
+                    c = {"url": url, "mark": mark, "checked": self.now(), "none": True}
+                    with zipfile.ZipFile(tmp) as z:
+                        pages = [m for m in z.infolist() if m.filename.lower().endswith((".html", ".htm"))
+                                 and os.path.basename(m.filename).lower() != "index.html" and m.file_size <= MAX_DOWNLOAD_ZIP]
+                        if pages:
+                            m = max(pages, key=lambda m: m.file_size)  # the one that holds the whole game
+                            with z.open(m) as src, open(path + ".part", "wb") as out:
+                                shutil.copyfileobj(src, out, 256 * 1024)
+                            os.replace(path + ".part", path)
+                            name = re.sub(r"[^A-Za-z0-9._ -]", "_", os.path.basename(m.filename))[:100]
+                            c = {"url": url, "mark": mark, "checked": self.now(), "name": name}
+                except (zipfile.BadZipFile, OSError):
+                    raise ApiError(502, "The download host sent a file the website couldn't open. Try again in a bit.")
+                finally:
+                    for junk in (tmp, path + ".part"):
+                        if os.path.exists(junk):
+                            os.remove(junk)
+            cache[kind] = c
+            self.db.set_kv("download_cache", cache)
+            return answer()
 
     def set_downloads(self, actor, body):
         links = {}
@@ -2465,6 +2595,20 @@ class Handler(BaseHTTPRequestHandler):
         if not t:
             raise ApiError(404, "Not found.")
         url, name, html = t
+        if name.lower().endswith(".zip") and kind == "wasm":
+            page = self.panel.html_from_zip(kind, url)
+            if page:
+                size = os.path.getsize(page[0])
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Disposition", 'attachment; filename="%s"' % page[1])
+                self.send_header("Content-Length", str(size))
+                self.send_header("Cache-Control", "no-store")
+                self.security_headers()
+                self.end_headers()
+                with open(page[0], "rb") as f:
+                    shutil.copyfileobj(f, self.wfile, 256 * 1024)
+                return
         if not html:
             self.send_response(302)
             self.send_header("Location", url)
@@ -2543,6 +2687,7 @@ class Handler(BaseHTTPRequestHandler):
         for key in (self.panel.cfg.stats_key, self.panel.cfg.server_key):
             if key and hmac.compare_digest(got.encode("utf-8"), key.encode("utf-8")):
                 return True
+        self.panel.db.set_kv("stat_bad_key", {"at": self.panel.now(), "set": bool(self.panel.cfg.stats_key)})
         raise ApiError(401, "Bad stats key.")
 
     def same_origin(self):
@@ -2781,6 +2926,9 @@ class Handler(BaseHTTPRequestHandler):
             else:
                 p.add_note(actor, str(b.get("name") or ""), b.get("text"))
             return self.send_json(200, {"ok": True, "notes": p.notes(str(b.get("name") or ""))})
+        if method == "GET" and route == "admin/server":
+            self.web_user(role="admin")
+            return self.send_json(200, p.server_info())
         if route == "admin/ideas":
             actor = self.web_user(role="admin")
             return self.send_json(200, p.idea_action(actor, self.body()) if method == "POST" else p.ideas())

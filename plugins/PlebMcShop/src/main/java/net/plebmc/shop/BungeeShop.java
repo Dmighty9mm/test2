@@ -559,6 +559,8 @@ public final class BungeeShop extends Plugin implements Listener {
 	}
 
 	/** Every 20 s: send the panel everyone's coins and cosmetics (when something changed, or each minute for who's online). */
+	private String syncedWhere = "";
+
 	private void syncPanel() {
 		PanelLink link = panelLink;
 		if (!accountsOn() || link == null) {
@@ -566,7 +568,8 @@ public final class BungeeShop extends Plugin implements Listener {
 		}
 		long v = core.store.version();
 		long now = System.currentTimeMillis();
-		if (v == syncedVersion && now - lastSync < 60_000) {
+		String where = core.whoIsWhere();
+		if (v == syncedVersion && where.equals(syncedWhere) && now - lastSync < 60_000) {
 			return;
 		}
 		try {
@@ -574,6 +577,7 @@ public final class BungeeShop extends Plugin implements Listener {
 			addRanks(snap);
 			List<String> need = link.sync(snap);
 			syncedVersion = v;
+			syncedWhere = where;
 			lastSync = now;
 			for (String h : need) {
 				byte[] b = core.asset(h);
@@ -834,6 +838,10 @@ public final class BungeeShop extends Plugin implements Listener {
 	/** {"player":uuid,"type":"kill","amount":1} or {"player":uuid,"world":"arena1"} from a backend. */
 	private void bridge(String server, String json) {
 		Map<?, ?> m = gson.fromJson(json, Map.class);
+		if (m != null && m.get("stats") instanceof Map) {
+			gameStats(server, (Map<?, ?>) m.get("stats"));
+			return;
+		}
 		if (m == null || !(m.get("player") instanceof String)) {
 			return;
 		}
@@ -845,6 +853,33 @@ public final class BungeeShop extends Plugin implements Listener {
 			long amount = m.get("amount") instanceof Number ? ((Number) m.get("amount")).longValue() : 1;
 			core.progress(id, server, (String) m.get("type"), amount);
 		}
+	}
+
+	/** server name to when it last sent game stats and how that went, for /plebshop quests-style checks and the log */
+	private final Map<String, Long> statsWarned = new ConcurrentHashMap<>();
+
+	/** A game server's stats (PlebMcBridge reads them there): passed on to the website, which shows them. */
+	private void gameStats(String server, Map<?, ?> stats) {
+		PanelLink link = panelLink;
+		if (link == null || !link.configured()) {
+			return;
+		}
+		Map<String, Object> body = new java.util.LinkedHashMap<>();
+		for (Map.Entry<?, ?> e : stats.entrySet()) {
+			body.put(String.valueOf(e.getKey()), e.getValue());
+		}
+		getProxy().getScheduler().runAsync(this, () -> {
+			try {
+				link.stats(body);
+			} catch (IOException e) {
+				long now = System.currentTimeMillis();
+				Long last = statsWarned.get(server);
+				if (last == null || now - last > 10 * 60_000) {
+					statsWarned.put(server, now);
+					getLogger().warning("Can't pass " + server + "'s game stats to the panel (" + e.getMessage() + ")");
+				}
+			}
+		});
 	}
 
 	// ==================== proxy access for the core ====================

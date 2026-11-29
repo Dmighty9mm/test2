@@ -27,6 +27,13 @@ final class Stats {
 
 	private final PlebMcBridge plugin;
 	final boolean enabled;
+	/** enabled: true in the config, even if something else is missing */
+	private final boolean wanted;
+	private final boolean off;
+	/** also post straight to the panel (enabled: true with a panel-url and key) */
+	private final boolean direct;
+	/** how many places of each ajLeaderboards board to send */
+	private final int top;
 	private final String url;
 	private final String key;
 	final String game;
@@ -60,21 +67,121 @@ final class Stats {
 				}
 			}
 		}
-		enabled = c != null && c.getBoolean("enabled", false) && !url.isEmpty() && !key.isEmpty() && !game.isEmpty()
-				&& !values.isEmpty();
+		wanted = c != null && c.getBoolean("enabled", false);
+		off = c != null && c.getBoolean("off", false);
+		top = c == null ? 100 : Math.max(0, Math.min(200, c.getInt("ajleaderboards-top", 100)));
+		// stats go through the proxy (PlebioAPI passes them to the website), so nothing has to be set up here
+		enabled = !off && !game.isEmpty() && !values.isEmpty();
+		direct = enabled && wanted && !url.isEmpty() && !key.isEmpty();
+	}
+
+	/** Why nothing is being sent, or null when stats are on. */
+	String problem() {
+		if (enabled) {
+			return null;
+		}
+		if (off) {
+			return "stats.off is true";
+		}
+		if (game.isEmpty()) {
+			return "stats.game is empty (plebnite, plebrpg, ...)";
+		}
+		return "stats.values is empty";
 	}
 
 	void start() {
 		if (!enabled) {
+			plugin.getLogger().warning("Not sending stats to the website: " + problem() + ". See stats: in config.yml.");
 			return;
 		}
-		Bukkit.getScheduler().runTaskTimer(plugin, () -> {
-			for (Player p : Bukkit.getOnlinePlayers()) {
-				collect(p);
+		// a first look warms ajLeaderboards up, so the first real batch has every board
+		Bukkit.getScheduler().runTaskLater(plugin, this::leaderboards, 20L * 20);
+		Bukkit.getScheduler().runTaskTimer(plugin, this::sendAll, 20L * 60, 20L * every);
+		plugin.getLogger().info("Sending " + game + " stats (" + String.join(", ", values.keySet())
+				+ ") to the website through the proxy" + (direct ? " and straight to " + url : "") + ".");
+	}
+
+	/** when the last batch went out (ms) */
+	private long lastSent;
+	private boolean retrying;
+
+	/** On the main thread: the leaderboards' top players and everyone online, sent now. */
+	void sendAll() {
+		leaderboards();
+		for (Player p : Bukkit.getOnlinePlayers()) {
+			collect(p);
+		}
+		if (!Bukkit.getOnlinePlayers().isEmpty()) {
+			lastSent = System.currentTimeMillis();
+		}
+		flush();
+		// ajLeaderboards answers "loading" the first time a place is asked for: look again shortly after
+		if (boards.containsValue(0) && !retrying) {
+			retrying = true;
+			Bukkit.getScheduler().runTaskLater(plugin, () -> {
+				sendAll();
+				retrying = false;
+			}, 20L * 15);
+		}
+	}
+
+	/** Someone joined: when nothing went out for a while (an empty server can't send), send soon. */
+	void joined() {
+		if (enabled && System.currentTimeMillis() - lastSent > 60_000L) {
+			lastSent = System.currentTimeMillis();
+			Bukkit.getScheduler().runTaskLater(plugin, this::sendAll, 20L * 10);
+		}
+	}
+
+	private static final Pattern NAME = Pattern.compile("[A-Za-z0-9_]{1,16}");
+	private static final Pattern BOARD = Pattern.compile("^%([A-Za-z0-9_.:\\-]+)%$");
+	/** stat id to how many players ajLeaderboards had for it at the last look */
+	final Map<String, Integer> boards = new LinkedHashMap<>();
+
+	/**
+	 * ajLeaderboards already keeps every player's numbers, online or not. For each
+	 * stat that is one placeholder ({@code %battleroyalex_kills%}), its board of the
+	 * same name is read through ajLeaderboards' own placeholders, so the website
+	 * gets the same top players the server's leaderboards show.
+	 */
+	void leaderboards() {
+		boards.clear();
+		if (!enabled || top == 0 || Bukkit.getPluginManager().getPlugin("ajLeaderboards") == null) {
+			return;
+		}
+		for (Map.Entry<String, String> e : values.entrySet()) {
+			String src = e.getValue() == null ? "" : e.getValue().trim();
+			double div = 1;
+			Matcher d = DIVIDE.matcher(src);
+			if (d.matches() && !d.group(1).isEmpty()) {
+				src = d.group(1).trim();
+				div = Double.parseDouble(d.group(2));
+				div = div == 0 ? 1 : div;
 			}
-			flush();
-		}, 20L * 60, 20L * every);
-		plugin.getLogger().info("Sending " + game + " stats (" + String.join(", ", values.keySet()) + ") to " + url);
+			Matcher m = BOARD.matcher(src);
+			if (!m.matches()) {
+				continue;
+			}
+			int found = 0;
+			for (int pos = 1; pos <= top; pos++) {
+				String at = "%ajlb_lb_" + m.group(1) + "_" + pos + "_alltime_";
+				String name = placeholders(null, at + "name%");
+				name = name == null ? "" : name.replaceAll("§.", "").trim();
+				if (!NAME.matcher(name).matches() || name.equals("---")) {
+					break; // the end of the board, or it doesn't exist or is still loading
+				}
+				Double v = number(placeholders(null, at + "rawvalue%"));
+				if (v == null) {
+					v = number(placeholders(null, at + "value%"));
+				}
+				if (v == null) {
+					continue;
+				}
+				pending.computeIfAbsent(name, k -> new LinkedHashMap<>()).put(e.getKey(), v / div);
+				found++;
+			}
+			boards.put(e.getKey(), found);
+		}
 	}
 
 	/** On the main thread: read one player's stats now. */
@@ -84,7 +191,7 @@ final class Stats {
 		}
 		Map<String, Double> got = read(p);
 		if (!got.isEmpty()) {
-			pending.put(p.getName(), got);
+			pending.computeIfAbsent(p.getName(), k -> new LinkedHashMap<>()).putAll(got);
 		}
 	}
 
@@ -193,12 +300,71 @@ final class Stats {
 
 	/** On the main thread: send what was collected (off the main thread). */
 	void flush() {
+		flush(null);
+	}
+
+	/** The same, and tells {@code then} how it went (null = sent). */
+	void flush(java.util.function.Consumer<String> then) {
 		if (!enabled || pending.isEmpty()) {
+			if (then != null) {
+				then.accept(enabled ? "Nothing to send: none of the stats gave a number." : "Sending is off: " + problem());
+			}
 			return;
 		}
-		String body = json(game, labels, pending);
+		// plugin messages ride on a player's connection
+		Player carrier = null;
+		for (Player p : Bukkit.getOnlinePlayers()) {
+			carrier = p;
+			break;
+		}
+		if (carrier == null && !direct) {
+			if (pending.size() > 2000) {
+				pending.clear();
+			}
+			if (then != null) {
+				then.accept("Nobody is online to carry the stats to the proxy. They go out when someone joins.");
+			}
+			return;
+		}
+		if (carrier != null) {
+			for (String part : parts(game, labels, pending, 20000)) {
+				plugin.sendRaw(carrier, "{\"stats\":" + part + "}");
+			}
+		}
+		String body = direct ? json(game, labels, pending) : null;
 		pending.clear();
-		Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> post(body));
+		if (body != null) {
+			Bukkit.getScheduler().runTaskAsynchronously(plugin, () -> {
+				String said = post(body);
+				if (said != null) {
+					warn(said);
+				}
+			});
+		}
+		if (then != null) {
+			then.accept(null);
+		}
+	}
+
+	/** The players split into messages of about {@code max} characters, so each fits in a plugin message. */
+	static java.util.List<String> parts(String game, Map<String, String> labels, Map<String, Map<String, Double>> players, int max) {
+		java.util.List<String> out = new java.util.ArrayList<>();
+		Map<String, Map<String, Double>> some = new LinkedHashMap<>();
+		int size = 0;
+		for (Map.Entry<String, Map<String, Double>> e : players.entrySet()) {
+			int one = 40 + e.getKey().length() + e.getValue().size() * 30;
+			if (!some.isEmpty() && size + one > max) {
+				out.add(json(game, labels, some));
+				some = new LinkedHashMap<>();
+				size = 0;
+			}
+			some.put(e.getKey(), e.getValue());
+			size += one;
+		}
+		if (!some.isEmpty()) {
+			out.add(json(game, labels, some));
+		}
+		return out;
 	}
 
 	static String json(String game, Map<String, String> labels, Map<String, Map<String, Double>> players) {
@@ -239,26 +405,44 @@ final class Stats {
 		return b.append('"').toString();
 	}
 
-	private void post(String body) {
+	/** Sends one batch. Null when the panel saved it, or what went wrong in words an owner can act on. */
+	private String post(String body) {
 		try {
 			HttpURLConnection c = (HttpURLConnection) new URL(url + "/api/server/stats").openConnection();
 			c.setRequestMethod("POST");
 			c.setConnectTimeout(5000);
 			c.setReadTimeout(10000);
 			c.setDoOutput(true);
+			c.setInstanceFollowRedirects(false);
 			c.setRequestProperty("Content-Type", "application/json");
 			c.setRequestProperty("Authorization", "Bearer " + key);
+			// some web hosts turn away Java's own "Java/1.8" agent
+			c.setRequestProperty("User-Agent", "PlebMcBridge");
 			try (OutputStream out = c.getOutputStream()) {
 				out.write(body.getBytes(StandardCharsets.UTF_8));
 			}
 			int code = c.getResponseCode();
-			if (code != 200) {
-				warn("The panel said " + code + " to our stats" + (code == 401 ? " (check stats.key)" : ""));
-			}
+			String type = String.valueOf(c.getContentType());
 			c.disconnect();
+			return answer(code, type, url);
 		} catch (Exception e) {
-			warn("Could not send stats to the panel: " + e);
+			return "Could not reach the panel at " + url + " (" + e + "). Check stats.panel-url.";
 		}
+	}
+
+	/** What a reply to our stats means: null when they were saved. */
+	static String answer(int code, String type, String url) {
+		if (code == 200 && type.toLowerCase(Locale.ROOT).contains("json")) {
+			return null;
+		}
+		if (code == 401) {
+			return "The panel refused stats.key. It must be the panel's PANEL_STATS_KEY.";
+		}
+		if (code == 200 || code == 404 || code == 405 || (code >= 300 && code < 400)) {
+			return "There is no PlebMc panel at " + url + " (it answered " + code
+					+ "). Set stats.panel-url to the website's own address, like https://client.plebmc.top";
+		}
+		return "The panel said " + code + " to our stats.";
 	}
 
 	private void warn(String m) {

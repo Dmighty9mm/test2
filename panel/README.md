@@ -407,3 +407,15 @@ also show on the homepage.
 The dashboard's gift has a **PlebClient players only** switch for that one gift. On: only players on PlebClient get
 it. Off: everyone online does. It doesn't change `plebclient-only` in PlebioAPI's config. PlebioAPI needs to be the
 build from this update or newer; an older one ignores the switch and follows `plebclient-only`.
+
+## Server info (admins)
+
+**Admin > Server info** shows who is online right now, which server each player is on, how long they have been
+on and whether they use PlebClient (PlebioAPI sends this within seconds of a join, leave or server switch), and
+for every game whether its stats are arriving from PlebMcBridge, with the steps to check when they are not.
+
+## The WASM download
+
+The WASM build is hosted as a zip that holds the whole game as one HTML file. The Download button gives players
+that HTML file: the panel fetches the zip, unpacks the file into `data/downloads/` and checks for a newer build
+every 10 minutes. Point the link at an `.html` file instead and it is passed through as it is.
