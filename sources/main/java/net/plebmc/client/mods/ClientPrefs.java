@@ -134,6 +134,17 @@ public final class ClientPrefs {
 	static final int[] IDLE_FPS_VALUES = { 0, 30, 15, 5 };
 	/** Frame cap while the game window isn't focused. */
 	public int idleFps = 1;
+	/** Chunks that are wholly behind the fog aren't drawn. */
+	public boolean fogCulling = true;
+	public static final String[] ADAPTIVE_RES = { "Off", "30 FPS", "45 FPS", "60 FPS" };
+	static final int[] ADAPTIVE_RES_FPS = { 0, 30, 45, 60 };
+	/** Lowers the resolution by itself while the frame rate is under this target. */
+	public int adaptiveRes = 1;
+
+	/** The frame rate adaptive resolution aims for (0 = off). */
+	public int adaptiveResTarget() {
+		return ADAPTIVE_RES_FPS[clamp(adaptiveRes, ADAPTIVE_RES_FPS.length)];
+	}
 
 	/** Entity draw distance in blocks (0 = unlimited). */
 	public int entityBlocks() {
@@ -260,6 +271,8 @@ public final class ClientPrefs {
 		maxParticles = d.maxParticles;
 		menuFps = d.menuFps;
 		idleFps = d.idleFps;
+		fogCulling = d.fogCulling;
+		adaptiveRes = d.adaptiveRes;
 		rainbowAccent = d.rainbowAccent;
 		snowMod = d.snowMod;
 		buddyMod = d.buddyMod;
@@ -314,6 +327,8 @@ public final class ClientPrefs {
 		maxParticles = idx(m.get("maxParticles"), maxParticles, PARTICLE_CAPS.length);
 		menuFps = idx(m.get("menuFps"), menuFps, MENU_FPS.length);
 		idleFps = idx(m.get("idleFps"), idleFps, IDLE_FPS.length);
+		fogCulling = ProtoValues.asBool(m.get("fogCulling"), fogCulling);
+		adaptiveRes = idx(m.get("adaptiveRes"), adaptiveRes, ADAPTIVE_RES.length);
 		rainbowAccent = ProtoValues.asBool(m.get("rainbow"), rainbowAccent);
 		snowMod = ProtoValues.asBool(m.get("snowMod"), snowMod);
 		buddyMod = ProtoValues.asBool(m.get("buddyMod"), buddyMod);
@@ -357,6 +372,8 @@ public final class ClientPrefs {
 		m.put("maxParticles", (double) maxParticles);
 		m.put("menuFps", (double) menuFps);
 		m.put("idleFps", (double) idleFps);
+		m.put("fogCulling", fogCulling);
+		m.put("adaptiveRes", (double) adaptiveRes);
 		m.put("rainbow", rainbowAccent);
 		m.put("snowMod", snowMod);
 		m.put("buddyMod", buddyMod);

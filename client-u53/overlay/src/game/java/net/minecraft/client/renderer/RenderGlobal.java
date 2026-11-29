@@ -2,6 +2,7 @@ package net.minecraft.client.renderer;
 
 import static net.lax1dude.eaglercraft.v1_8.opengl.RealOpenGLEnums.*;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.Iterator;
@@ -464,6 +465,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 	 * Loads all the renderers and sets up the basic settings usage
 	 */
 	public void loadRenderers() {
+		this.plebFacings = null;
 		if (this.theWorld != null) {
 			this.displayListEntitiesDirty = true;
 
@@ -948,21 +950,36 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 		this.lastViewEntityYaw = (double) viewEntity.rotationYaw;
 		this.lastViewProjMatrixFOV = this.mc.entityRenderer.currentProjMatrixFOV;
 		boolean flag = this.debugFixedClippingHelper != null;
+		// PlebClient: chunks that are wholly behind the fog are not drawn; search again when the fog moves
+		final double fogCull = this.mc.gameSettings.shaders ? 0.0D : net.plebmc.client.hud.PlebPerf.fogCullDistance();
+		if (fogCull != this.plebFogCull) {
+			this.plebFogCull = fogCull;
+			this.displayListEntitiesDirty = true;
+		}
 		if (!flag && this.displayListEntitiesDirty) {
 			this.displayListEntitiesDirty = false;
-			this.renderInfos = Lists.newArrayList();
-			LinkedList linkedlist = Lists.newLinkedList();
+			// PlebClient: the visibility search below is vanilla's, without its per-chunk garbage. The
+			// list of visible chunks is its own queue, the directions already walked are bits in an
+			// int, and the flood fill of the camera's own chunk is kept until that chunk changes.
+			final List<RenderGlobal.ContainerLocalRenderInformation> infos = new ArrayList<>(
+					Math.max(64, this.renderInfos.size() + 16));
+			this.renderInfos = infos;
+			int head = 0;
+			final double fogCullSq = fogCull * fogCull;
+			final double eyeX = d3, eyeY = d4 + (double) viewEntity.getEyeHeight(), eyeZ = d5;
 			boolean flag1 = this.mc.renderChunksMany;
 			if (renderchunk != null) {
 				boolean flag2 = false;
 				RenderGlobal.ContainerLocalRenderInformation renderglobal$containerlocalrenderinformation3 = new RenderGlobal.ContainerLocalRenderInformation(
 						renderchunk, (EnumFacing) null, 0);
-				Set set1 = this.getVisibleFacings(blockpos1);
+				Set set1 = this.plebVisibleFacings(blockpos1, renderchunk);
 				if (set1.size() == 1) {
 					Vector3f vector3f = this.getViewVector(viewEntity, partialTicks);
 					EnumFacing enumfacing = EnumFacing.getFacingFromVector(vector3f.x, vector3f.y, vector3f.z)
 							.getOpposite();
-					set1.remove(enumfacing);
+					if (set1.contains(enumfacing)) {
+						flag2 = true; // the only way out is behind the camera
+					}
 				}
 
 				if (set1.isEmpty()) {
@@ -970,56 +987,62 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 				}
 
 				if (flag2 && !playerSpectator) {
-					this.renderInfos.add(renderglobal$containerlocalrenderinformation3);
+					infos.add(renderglobal$containerlocalrenderinformation3);
+					head = 1;
 				} else {
 					if (playerSpectator && this.theWorld.getBlockState(blockpos1).getBlock().isOpaqueCube()) {
 						flag1 = false;
 					}
 
 					renderchunk.setFrameIndex(frameCount);
-					linkedlist.add(renderglobal$containerlocalrenderinformation3);
+					infos.add(renderglobal$containerlocalrenderinformation3);
 				}
 			} else {
 				int i = blockpos1.getY() > 0 ? 248 : 8;
+				BlockPos probe = new BlockPos();
 
 				for (int j = -this.renderDistanceChunks; j <= this.renderDistanceChunks; ++j) {
 					for (int k = -this.renderDistanceChunks; k <= this.renderDistanceChunks; ++k) {
 						RenderChunk renderchunk1 = this.viewFrustum
-								.getRenderChunk(new BlockPos((j << 4) + 8, i, (k << 4) + 8));
+								.getRenderChunk(probe.func_181079_c((j << 4) + 8, i, (k << 4) + 8));
 						if (renderchunk1 != null
 								&& ((ICamera) camera).isBoundingBoxInFrustum(renderchunk1.boundingBox)) {
 							renderchunk1.setFrameIndex(frameCount);
-							linkedlist.add(new RenderGlobal.ContainerLocalRenderInformation(renderchunk1,
+							infos.add(new RenderGlobal.ContainerLocalRenderInformation(renderchunk1,
 									(EnumFacing) null, 0));
 						}
 					}
 				}
 			}
 
-			while (!linkedlist.isEmpty()) {
-				RenderGlobal.ContainerLocalRenderInformation renderglobal$containerlocalrenderinformation1 = (RenderGlobal.ContainerLocalRenderInformation) linkedlist
-						.poll();
+			final EnumFacing[] facings = EnumFacing._VALUES;
+			while (head < infos.size()) {
+				RenderGlobal.ContainerLocalRenderInformation renderglobal$containerlocalrenderinformation1 = infos
+						.get(head++);
 				RenderChunk renderchunk3 = renderglobal$containerlocalrenderinformation1.renderChunk;
 				EnumFacing enumfacing2 = renderglobal$containerlocalrenderinformation1.facing;
-				BlockPos blockpos2 = renderchunk3.getPosition();
-				this.renderInfos.add(renderglobal$containerlocalrenderinformation1);
-				EnumFacing[] facings = EnumFacing._VALUES;
+				final int walked = renderglobal$containerlocalrenderinformation1.facingMask;
+				final CompiledChunk compiled = renderchunk3.getCompiledChunk();
 				for (int i = 0; i < facings.length; ++i) {
 					EnumFacing enumfacing1 = facings[i];
+					if (flag1) {
+						if ((walked & (1 << (i ^ 1))) != 0) {
+							continue; // never back the way the search came
+						}
+						if (enumfacing2 != null && !compiled.isVisible(enumfacing2.getOpposite(), enumfacing1)) {
+							continue;
+						}
+					}
 					RenderChunk renderchunk2 = this.func_181562_a(blockpos, renderchunk3, enumfacing1);
-					if ((!flag1 || !renderglobal$containerlocalrenderinformation1.setFacing // TODO:
-							.contains(enumfacing1.getOpposite()))
-							&& (!flag1 || enumfacing2 == null
-									|| renderchunk3.getCompiledChunk().isVisible(enumfacing2.getOpposite(),
-											enumfacing1))
-							&& renderchunk2 != null && renderchunk2.setFrameIndex(frameCount)
+					if (renderchunk2 != null && renderchunk2.setFrameIndex(frameCount)
 							&& ((ICamera) camera).isBoundingBoxInFrustum(renderchunk2.boundingBox)) {
+						if (fogCull > 0.0D && plebBeyond(renderchunk2.boundingBox, eyeX, eyeY, eyeZ, fogCullSq)) {
+							continue;
+						}
 						RenderGlobal.ContainerLocalRenderInformation renderglobal$containerlocalrenderinformation = new RenderGlobal.ContainerLocalRenderInformation(
 								renderchunk2, enumfacing1, renderglobal$containerlocalrenderinformation1.counter + 1);
-						renderglobal$containerlocalrenderinformation.setFacing
-								.addAll(renderglobal$containerlocalrenderinformation1.setFacing);
-						renderglobal$containerlocalrenderinformation.setFacing.add(enumfacing1);
-						linkedlist.add(renderglobal$containerlocalrenderinformation);
+						renderglobal$containerlocalrenderinformation.facingMask = walked | (1 << i);
+						infos.add(renderglobal$containerlocalrenderinformation);
 					}
 				}
 			}
@@ -1067,6 +1090,32 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 		return MathHelper.abs_int(pos.getX() - blockpos.getX() - 8) > 11 ? false
 				: (MathHelper.abs_int(pos.getY() - blockpos.getY() - 8) > 11 ? false
 						: MathHelper.abs_int(pos.getZ() - blockpos.getZ() - 8) <= 11);
+	}
+
+	private double plebFogCull = -1.0D;
+	private CompiledChunk plebFacingsChunk;
+	private long plebFacingsPos = Long.MIN_VALUE;
+	private Set<EnumFacing> plebFacings;
+
+	/** PlebClient: {@link #getVisibleFacings}, remembered while the camera stays in the same block of an unchanged chunk. */
+	private Set<EnumFacing> plebVisibleFacings(BlockPos pos, RenderChunk chunk) {
+		CompiledChunk compiled = chunk.getCompiledChunk();
+		long key = pos.toLong();
+		if (this.plebFacings == null || compiled != this.plebFacingsChunk || key != this.plebFacingsPos
+				|| chunk.isNeedsUpdate()) {
+			this.plebFacings = this.getVisibleFacings(pos);
+			this.plebFacingsChunk = compiled;
+			this.plebFacingsPos = key;
+		}
+		return this.plebFacings;
+	}
+
+	/** PlebClient: true when every point of the box is farther from the eye than the fog reaches. */
+	private static boolean plebBeyond(AxisAlignedBB box, double x, double y, double z, double distSq) {
+		double dx = x < box.minX ? box.minX - x : (x > box.maxX ? x - box.maxX : 0.0D);
+		double dy = y < box.minY ? box.minY - y : (y > box.maxY ? y - box.maxY : 0.0D);
+		double dz = z < box.minZ ? box.minZ - z : (z > box.maxZ ? z - box.maxZ : 0.0D);
+		return dx * dx + dy * dy + dz * dz > distSq;
 	}
 
 	private Set<EnumFacing> getVisibleFacings(BlockPos pos) {
@@ -1826,6 +1875,7 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 	 * Marks the blocks in the given range for update
 	 */
 	private void markBlocksForUpdate(int x1, int y1, int z1, int x2, int y2, int z2) {
+		this.plebFacings = null;
 		this.viewFrustum.markBlocksForUpdate(x1, y1, z1, x2, y2, z2);
 	}
 
@@ -2214,11 +2264,11 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 	class ContainerLocalRenderInformation {
 		final RenderChunk renderChunk;
 		final EnumFacing facing;
-		final Set<EnumFacing> setFacing;
+		/** PlebClient: the directions walked to get here, one bit per EnumFacing ordinal (was an EnumSet). */
+		int facingMask;
 		final int counter;
 
 		private ContainerLocalRenderInformation(RenderChunk renderChunkIn, EnumFacing facingIn, int counterIn) {
-			this.setFacing = EnumSet.noneOf(EnumFacing.class);
 			this.renderChunk = renderChunkIn;
 			this.facing = facingIn;
 			this.counter = counterIn;

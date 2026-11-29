@@ -37,6 +37,33 @@ public final class PlebPerf {
 		return te.getDistanceSq(x, y, z) > (double) d * d;
 	}
 
+	// ==================== engine hooks (browser client) ====================
+
+	private static float fogEnd;
+
+	/** EntityRenderer.setupFog: how far linear fog reaches this frame (0 when the fog isn't linear or is off). */
+	public static void fogEnd(float blocks) {
+		fogEnd = blocks;
+	}
+
+	/**
+	 * RenderGlobal.setupTerrain: chunks wholly farther than this are hidden by
+	 * the fog and can be skipped; 0 when nothing may be skipped. The fog is
+	 * measured from the eye, so a small margin covers the camera's offset.
+	 */
+	public static double fogCullDistance() {
+		return ClientPrefs.get().fogCulling && fogEnd > 0f ? fogEnd + 2.0 : 0.0;
+	}
+
+	/**
+	 * WorldClient.doVoidFogParticles: how many random blocks around the player
+	 * get an ambient effect each tick (smoke, drips, portal sparks). Vanilla
+	 * always tries 1000; fewer follow the Particles setting.
+	 */
+	public static int ambientTicks(int particleSetting) {
+		return particleSetting <= 0 ? 1000 : particleSetting == 1 ? 500 : 250;
+	}
+
 	/** The most particles kept per particle list (vanilla 4000). */
 	public static int particleCap() {
 		return ClientPrefs.get().particleCap();

@@ -22,6 +22,7 @@ Part 3 is the developer reference (code layout, hooks, protocols, tests).
   - [Client mods](#client-mods)
   - [PlebNite mods](#plebnite-mods)
   - [Fps Larp (secret mod)](#fps-larp-secret-mod)
+  - [Video Settings](#video-settings)
   - [FPS Boost and resolution](#fps-boost-and-resolution)
   - [PlebMc Coins, the shop and quests](#plebmc-coins-the-shop-and-quests)
   - [Cosmetics: hats and HD cloaks](#cosmetics-hats-and-hd-cloaks)
@@ -303,17 +304,53 @@ F3), never how the game runs. You can set:
 
 Each part can stay real. Settings are saved with the client.
 
+## Video Settings
+
+Options > Video Settings is laid out like Sodium's: pages along the top (**General**,
+**Quality**, **Performance**, **Advanced**), options in grouped rows with tick boxes, cycling
+values and sliders, and a box beside the row you point at that explains the option and its
+performance impact. Changes are staged (shown in italics) until you press **Apply**; **Undo**
+drops them and **Done** applies and closes. Advanced has **Minecraft's Video Settings...** for
+the original screen and a switch to make that the default.
+
+Engine options on the Performance page (browser and Windows clients):
+
+- **Adaptive Resolution** (Off / 30 / 45 / 60 FPS, default 30 FPS): while the frame rate stays
+  under the target for two seconds in a row, the world is drawn at a lower resolution, never
+  below 50%, and goes back up once the target holds. The steps are whole GUI pixel sizes, so
+  the HUD and menus keep exactly the same size. A failed step up doubles the wait before the
+  next try, so it settles instead of flickering.
+- **Use Fog Occlusion** (default on): chunk sections completely behind the fog are not drawn.
+  Off while shaders are on.
+- Entity Distance, Block Entity Distance, Max Particles, Menu Framerate and Background
+  Framerate are PlebClient's other performance options.
+
 ## FPS Boost and resolution
 
-- **Resolution** (Settings > Performance): draws the game at 100/85/75/60/50% of the window's
-  pixels and stretches it back up. Browsers are usually limited by fill rate, so this is the
-  biggest FPS lever. Browser and Windows only.
+- **Resolution** (Video Settings > Performance): draws the game at 100/85/75/60/50% of the
+  window's pixels and stretches it back up. Browsers are usually limited by fill rate, so this
+  is the biggest FPS lever. The GUI keeps its full-resolution size. Works on the JavaScript,
+  WASM and Windows clients.
 - **FPS Boost** (mod): 75% resolution (unless you picked lower), ignores high-DPI scaling,
   turns vsync off, caps render distance at 8 chunks, and switches clouds, particles, fancy
   graphics, smooth lighting, entity shadows and FXAA to their fastest values. Turning it off
-  restores your own values. Measured in the test browser: 17 FPS off, 27 FPS on, same view.
-  On Forge it changes everything except the resolution. On the u53 WASM build the canvas size
-  is set by the loader, so the resolution part only applies to the JavaScript build.
+  restores your own values. On Forge it changes everything except the resolution.
+
+What the engine does differently from stock EaglercraftX u53 (all in `client-u53/overlay`):
+
+- The JavaScript build is compiled with TeaVM's full optimization level (it shipped on the
+  balanced one).
+- The visible-chunk search (`RenderGlobal.setupTerrain`) no longer allocates a queue entry,
+  an `EnumSet` and a block position per section, caches each section's open faces, and skips
+  sections behind the fog.
+- `ChunkUpdateManager` checks its queue without copying it, and ambient void-fog particle
+  tries follow the Particles setting (1000 / 500 / 250 per tick instead of always 1000).
+- The Windows app asks for the fast GPU on laptops that have two.
+
+Measured in the test browser (software rendering, 1280x720, 8 chunks, same view): script time
+per frame went from 21.7 ms to 16.6 ms. That machine is limited by pixel fill, so its frame
+rate only moved from 5.6 to 6.0 FPS at full resolution; adaptive resolution took it to 8.4 FPS
+(9.5 on WASM) and 50% resolution to about 14 FPS. Real GPUs will differ.
 
 ## PlebMc Coins, the shop and quests
 

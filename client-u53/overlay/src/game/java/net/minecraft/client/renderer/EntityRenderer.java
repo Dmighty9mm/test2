@@ -1838,6 +1838,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 	 * is used for sky rendering.
 	 */
 	private void setupFog(int partialTicks, float parFloat1) {
+		float plebFogEnd = 0.0F; // PlebClient: where linear fog hides everything (0 = it never does)
 		Entity entity = this.mc.getRenderViewEntity();
 		boolean flag = false;
 		if (entity instanceof EntityPlayer) {
@@ -1863,6 +1864,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 			} else {
 				GlStateManager.setFogStart(f1 * 0.25F);
 				GlStateManager.setFogEnd(f1);
+				plebFogEnd = f1;
 			}
 			// EaglercraftGPU.glFogi('\u855a', '\u855b');
 		} else if (this.cloudFog) {
@@ -1892,12 +1894,20 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 			} else {
 				GlStateManager.setFogStart(f * 0.75F);
 				GlStateManager.setFogEnd(f);
+				plebFogEnd = f;
 			}
 
 			if (this.mc.theWorld.provider.doesXZShowFog((int) entity.posX, (int) entity.posZ)) {
 				GlStateManager.setFogStart(f * 0.05F);
 				GlStateManager.setFogEnd(Math.min(f, 192.0F) * 0.5F);
+				if (partialTicks != -1) {
+					plebFogEnd = Math.min(f, 192.0F) * 0.5F;
+				}
 			}
+		}
+
+		if (partialTicks != -1) {
+			net.plebmc.client.hud.PlebPerf.fogEnd(plebFogEnd);
 		}
 
 		GlStateManager.enableColorMaterial();
