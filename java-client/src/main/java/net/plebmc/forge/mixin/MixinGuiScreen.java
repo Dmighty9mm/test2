@@ -28,6 +28,14 @@ public abstract class MixinGuiScreen {
 		}
 	}
 
+	/** Password Manager: the client's own password commands never go to the server. */
+	@Inject(method = "sendChatMessage(Ljava/lang/String;Z)V", at = @At("HEAD"), cancellable = true)
+	private void plebmc$outgoing(String msg, boolean addToChat, CallbackInfo ci) {
+		if (net.plebmc.client.hud.PlebChat.outgoing(msg)) {
+			ci.cancel();
+		}
+	}
+
 	/** The pause menu shows the client's name and logo above its buttons. */
 	@Inject(method = "drawScreen", at = @At("HEAD"))
 	private void plebmc$pauseBrand(int mouseX, int mouseY, float partialTicks, CallbackInfo ci) {
@@ -36,5 +44,22 @@ public abstract class MixinGuiScreen {
 			net.minecraft.client.gui.GuiScreen g = (net.minecraft.client.gui.GuiScreen) self;
 			net.plebmc.client.hud.PlebMenu.pauseBrand(g.width, g.height);
 		}
+	}
+
+	/** Scrollable Tooltips: the tooltip moves by what the player scrolled. (Forge's own overload, so no remap.) */
+	@org.spongepowered.asm.mixin.Unique
+	private boolean plebmc$tooltipMoved;
+
+	@Inject(method = "drawHoveringText(Ljava/util/List;IILnet/minecraft/client/gui/FontRenderer;)V", at = @At("HEAD"), remap = false)
+	private void plebmc$tooltipBegin(java.util.List<String> lines, int x, int y, net.minecraft.client.gui.FontRenderer font,
+			CallbackInfo ci) {
+		plebmc$tooltipMoved = net.plebmc.client.hud.PlebTweaks.tooltipBegin(lines, y, ((GuiScreen) (Object) this).height);
+	}
+
+	@Inject(method = "drawHoveringText(Ljava/util/List;IILnet/minecraft/client/gui/FontRenderer;)V", at = @At("RETURN"), remap = false)
+	private void plebmc$tooltipEnd(java.util.List<String> lines, int x, int y, net.minecraft.client.gui.FontRenderer font,
+			CallbackInfo ci) {
+		net.plebmc.client.hud.PlebTweaks.tooltipEnd(plebmc$tooltipMoved);
+		plebmc$tooltipMoved = false;
 	}
 }

@@ -169,7 +169,8 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
 			return;
 		if (((this.mc.theWorld == null || this.mc.thePlayer.getHealth() <= 0.0F) && parInt1 == 1)
 				|| parInt1 == this.mc.gameSettings.keyBindClose.getKeyCode() || (parInt1 == 1
-						&& (this.mc.gameSettings.keyBindClose.getKeyCode() == 0 || Keyboard.areKeysLocked()))) {
+						&& (this.mc.gameSettings.keyBindClose.getKeyCode() == 0 || Keyboard.areKeysLocked()
+								|| net.plebmc.client.hud.PlebTweaks.escCloses()))) {
 			this.mc.displayGuiScreen((GuiScreen) null);
 			if (this.mc.currentScreen == null) {
 				this.mc.setIngameFocus();
@@ -232,6 +233,8 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
 
 	protected void drawHoveringText0(List<String> list, int i, int j, boolean eagler) {
 		if (!list.isEmpty()) {
+			// PlebClient: Scrollable Tooltips moves the tooltip by what the player scrolled
+			boolean plebScrolled = net.plebmc.client.hud.PlebTweaks.tooltipBegin(list, j, this.height);
 			GlStateManager.disableRescaleNormal();
 			RenderHelper.disableStandardItemLighting();
 			GlStateManager.disableLighting();
@@ -296,6 +299,7 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
 
 			this.zLevel = 0.0F;
 			this.itemRender.zLevel = 0.0F;
+			net.plebmc.client.hud.PlebTweaks.tooltipEnd(plebScrolled);
 			GlStateManager.enableLighting();
 			GlStateManager.enableDepth();
 			RenderHelper.enableStandardItemLighting();
@@ -442,6 +446,9 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
 	}
 
 	public void sendChatMessage(String msg, boolean addToChat) {
+		if (net.plebmc.client.hud.PlebChat.outgoing(msg)) {
+			return; // PlebClient: one of the client's own password commands
+		}
 		if (addToChat) {
 			this.mc.ingameGUI.getChatGUI().addToSentMessages(msg);
 		}
@@ -658,6 +665,7 @@ public abstract class GuiScreen extends Gui implements GuiYesNoCallback {
 	 * Handles mouse input.
 	 */
 	public void handleMouseInput() throws IOException {
+		net.plebmc.client.hud.PlebTweaks.tooltipWheel(Mouse.getEventDWheel()); // PlebClient: Scrollable Tooltips
 		float f = getEaglerScale();
 		int i = applyEaglerScale(f, Mouse.getEventX() * this.width / this.mc.displayWidth, this.width);
 		int j = applyEaglerScale(f, this.height - Mouse.getEventY() * this.height / this.mc.displayHeight - 1,

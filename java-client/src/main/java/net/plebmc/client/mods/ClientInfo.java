@@ -9,6 +9,9 @@ public final class ClientInfo {
         public static final String NAME = "PlebMc";
         public static final String VERSION = net.plebmc.client.cosmetics.UpdateCheck.VERSION;
 
+        /** True on the browser and Windows builds (Eaglercraft), false on Forge. */
+        public static final boolean WEB = false;
+
         private ClientInfo() {
         }
 }

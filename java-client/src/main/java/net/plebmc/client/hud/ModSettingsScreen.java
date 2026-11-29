@@ -59,6 +59,19 @@ public final class ModSettingsScreen extends PlebScreen {
 				row = new TextRow(st, field(0, 0, Math.min(lw / 2, 110) - 8, 10, 24));
 				row.at(lx, y, lw, 26);
 				widgets.add(row);
+			} else if (st.isKey()) {
+				row = new KeyRow(st);
+				row.at(lx, y, lw, 26);
+				widgets.add(row);
+			} else if (st.isSlider() && st.labels.length > 1) {
+				final int steps = st.labels.length - 1;
+				row = slider(st.name, st.description, lx, y, lw, 26, () -> st.get() / (double) steps, v -> {
+					int n = (int) Math.round(v * steps);
+					if (n != st.get()) {
+						st.set(n);
+						PlebClient.saveSettings();
+					}
+				}, v -> st.labels[(int) Math.round(v * steps)], steps);
 			} else if (st.labels == Mod.OFF_ON) {
 				row = toggle(st.name, st.description, lx, y, lw, 26, st::on, () -> {
 					st.next();
@@ -126,9 +139,84 @@ public final class ModSettingsScreen extends PlebScreen {
 		}
 
 		@Override
+		void offscreen() {
+			f.setVisible(false);
+		}
+
+		@Override
 		void click(int mx, int my, int button) {
 			f.setFocused(true);
 		}
+	}
+
+	/** The key bind waiting for a key press, or null. */
+	private Mod.Setting listening;
+
+	/** What a key is called on screen. */
+	static String keyName(int code) {
+		if (code <= 0) {
+			return "None";
+		}
+		try {
+			String n = net.minecraft.client.settings.GameSettings.getKeyDisplayString(code);
+			return n == null || n.isEmpty() ? "Key " + code : n;
+		} catch (Throwable t) {
+			return "Key " + code;
+		}
+	}
+
+	/** A hotkey: click it, then press the key you want. Right-click clears it, Esc cancels. */
+	private final class KeyRow extends W {
+		final Mod.Setting st;
+
+		KeyRow(Mod.Setting st) {
+			this.st = st;
+			tip = "Click, then press the key you want. Right-click for no key.";
+		}
+
+		@Override
+		void draw(int mx, int my) {
+			boolean wait = listening == st;
+			Ui.round(x, y, w, h, Ui.mix(Ui.RAISED, Ui.HOVER, wait ? 1f : hover));
+			String v = wait ? "Press a key..." : keyName(st.get());
+			int bw = Math.max(54, Math.min(w / 2, Ui.width(v) + 16));
+			Ui.text(Ui.fit(st.name, w - bw - 16), x + 8, y + (h - 18) / 2, Ui.TEXT);
+			Ui.text(Ui.fit(st.description, w - bw - 16), x + 8, y + (h - 18) / 2 + 10, Ui.FAINT);
+			int bx = x + w - bw - 6, by = y + (h - 14) / 2;
+			Ui.card(bx, by, bw, 14, wait ? Ui.mix(0xFF0D1217, Ui.accent(), 0.18f) : 0xFF0D1217,
+					wait ? Ui.accent() : Ui.mix(Ui.BORDER, Ui.accent(), hover));
+			Ui.centered(Ui.fit(v, bw - 6), bx + bw / 2, by + 3, wait ? Ui.TEXT : Ui.accent());
+		}
+
+		@Override
+		void click(int mx, int my, int button) {
+			if (button == 1) {
+				st.set(0);
+				listening = null;
+				PlebClient.saveSettings();
+			} else {
+				listening = listening == st ? null : st;
+			}
+		}
+	}
+
+	@Override
+	protected void keyTyped(char c, int key) {
+		if (listening != null) {
+			// the next key pressed becomes the bind (Esc backs out and leaves it as it was)
+			if (key != 1 && key > 0) {
+				listening.set(key);
+				PlebClient.saveSettings();
+			}
+			listening = null;
+			return;
+		}
+		super.keyTyped(c, key);
+	}
+
+	@Override
+	protected void clicked(int mx, int my, int button) {
+		listening = null;
 	}
 
 	private void add(W w, int[] clip) {

@@ -56,9 +56,49 @@ public final class ForgeHooks {
 			return;
 		}
 		Zoom.tick(mc);
+		PlebClient.gameTick();
 		// Toggle Sprint: hold the sprint key for the player while it's toggled on
 		if (mc.thePlayer != null && mc.currentScreen == null && PlebClient.sprintHeld()) {
 			net.minecraft.client.settings.KeyBinding.setKeyBindState(mc.gameSettings.keyBindSprint.getKeyCode(), true);
+		}
+	}
+
+	/** Once a frame: the Freelook key. */
+	@SubscribeEvent
+	public void onFrame(TickEvent.RenderTickEvent e) {
+		if (e.phase == TickEvent.Phase.START) {
+			try {
+				net.plebmc.client.hud.PlebTweaks.frame();
+			} catch (Throwable t) {
+				// a mod must never stop a frame
+			}
+		}
+	}
+
+	/** Reach Display and the Particles mod: every hit you land. */
+	@SubscribeEvent
+	public void onAttack(net.minecraftforge.event.entity.player.AttackEntityEvent e) {
+		if (e.entityPlayer != null && e.entityPlayer == mc.thePlayer) {
+			net.plebmc.client.hud.PlebTweaks.onAttack(e.target);
+		}
+	}
+
+	/** Scrollable Tooltips: the wheel over a menu. */
+	@SubscribeEvent
+	public void onMenuMouse(GuiScreenEvent.MouseInputEvent.Pre e) {
+		net.plebmc.client.hud.PlebTweaks.tooltipWheel(org.lwjgl.input.Mouse.getEventDWheel());
+	}
+
+	/** Saturation: a yellow edge on the hunger icons, drawn right after Forge draws them. */
+	@SubscribeEvent
+	public void onFood(RenderGameOverlayEvent.Post e) {
+		if (e.type != RenderGameOverlayEvent.ElementType.FOOD) {
+			return;
+		}
+		int left = e.resolution.getScaledWidth() / 2 + 91;
+		int top = e.resolution.getScaledHeight() - (net.minecraftforge.client.GuiIngameForge.right_height - 10);
+		for (int i = 0; i < 10; i++) {
+			net.plebmc.client.hud.PlebTweaks.saturationIcon(left - i * 8 - 9, top, i);
 		}
 	}
 

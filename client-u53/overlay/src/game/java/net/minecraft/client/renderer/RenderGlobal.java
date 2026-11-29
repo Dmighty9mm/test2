@@ -1888,7 +1888,10 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 	public void spawnParticle(int i, boolean flag, final double d0, final double d1, final double d2, double d3,
 			double d4, double d5, int... aint) {
 		try {
-			this.spawnEntityFX(i, flag, d0, d1, d2, d3, d4, d5, aint);
+			// PlebClient: the Particles mod makes more, fewer or none of them
+			for (int plebN = net.plebmc.client.hud.PlebTweaks.particleCount(i); plebN > 0; --plebN) {
+				this.spawnEntityFX(i, flag, d0, d1, d2, d3, d4, d5, aint);
+			}
 		} catch (Throwable throwable) {
 			CrashReport crashreport = CrashReport.makeCrashReport(throwable, "Exception while adding particle");
 			CrashReportCategory crashreportcategory = crashreport.makeCategory("Particle being added");
@@ -2259,4 +2262,4 @@ public class RenderGlobal implements IWorldAccess, IResourceManagerReloadListene
 	public double getCloudCounter(float partialTicks) {
 		return (double) cloudTickCounter + partialTicks;
 	}
-}
+}

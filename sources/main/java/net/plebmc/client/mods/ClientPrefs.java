@@ -94,6 +94,8 @@ public final class ClientPrefs {
 
 	// ---- HUD ----
 	public boolean hudShadow = true;
+	/** HUD editor: elements snap to edges, the center and each other, and don't overlap (hold Shift to place freely). */
+	public boolean hudSnap = true;
 
 	// ---- custom items ----
 	/** Server guns, ammo and medkits from the resource pack, plus totems and netherite. On by default. */
@@ -247,6 +249,7 @@ public final class ClientPrefs {
 		toasts = d.toasts;
 		toastTime = d.toastTime;
 		hudShadow = d.hudShadow;
+		hudSnap = d.hudSnap;
 		shiftOpens = d.shiftOpens;
 		rgbText = d.rgbText;
 		cleanHolograms = d.cleanHolograms;
@@ -300,6 +303,7 @@ public final class ClientPrefs {
 		toasts = ProtoValues.asBool(m.get("toasts"), toasts);
 		toastTime = idx(m.get("toastTime"), toastTime, TOAST_SECONDS.length);
 		hudShadow = ProtoValues.asBool(m.get("hudShadow"), hudShadow);
+		hudSnap = ProtoValues.asBool(m.get("hudSnap"), hudSnap);
 		shiftOpens = idx(m.get("shiftOpens"), shiftOpens, OPENS.length);
 		rgbText = ProtoValues.asBool(m.get("rgbText"), rgbText);
 		cleanHolograms = ProtoValues.asBool(m.get("cleanHolograms"), cleanHolograms);
@@ -342,6 +346,7 @@ public final class ClientPrefs {
 		m.put("toasts", toasts);
 		m.put("toastTime", (double) toastTime);
 		m.put("hudShadow", hudShadow);
+		m.put("hudSnap", hudSnap);
 		m.put("shiftOpens", (double) shiftOpens);
 		m.put("rgbText", rgbText);
 		m.put("cleanHolograms", cleanHolograms);

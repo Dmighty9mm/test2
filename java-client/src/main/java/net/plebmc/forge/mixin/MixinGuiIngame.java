@@ -23,7 +23,7 @@ public abstract class MixinGuiIngame {
 
 	/** Overlays mod: no dark vignette. */
 	@Inject(method = "renderVignette", at = @At("HEAD"), cancellable = true)
-	private void plebmc$vignette(float brightness, int w, int h, CallbackInfo ci) {
+	private void plebmc$vignette(float brightness, ScaledResolution res, CallbackInfo ci) {
 		if (PlebVisuals.hideVignette()) {
 			ci.cancel();
 		}

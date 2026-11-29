@@ -33,7 +33,7 @@ cp -a "$REPO/sources/resources/plebclient" "$WS/desktopRuntime/resources/"
 cd "$WS"
 chmod +x gradlew
 JDK17="${JDK17:-/usr/lib/jvm/java-17-openjdk-amd64}"
-./gradlew target_teavm_javascript:makeMainOfflineDownload -Porg.gradle.java.installations.paths="$JDK17"
+./gradlew $GRADLE_ARGS target_teavm_javascript:makeMainOfflineDownload -Porg.gradle.java.installations.paths="$JDK17"
 echo "Offline HTML: $WS/target_teavm_javascript/javascript/EaglercraftX_1.8_Offline_en_US.html"
 
 if [ "$2" = "wasm" ]; then

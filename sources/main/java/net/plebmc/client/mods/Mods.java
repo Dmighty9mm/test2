@@ -66,11 +66,16 @@ public final class Mods {
                 public Fps() {
                         super("fps", "FPS", "Frames per second", true, 0.005f, 0.10f);
                         hudLook(true);
+                        label = label("label", "Label", "Text after the number (empty for none)", " FPS");
                 }
+
+                private final Setting label;
 
                 @Override
                 protected List<String> lines(ClientView v) {
-                        return one(FpsLarp.INSTANCE.hudText(v.fps(), System.currentTimeMillis()));
+                        String t = FpsLarp.INSTANCE.hudText(v.fps(), System.currentTimeMillis());
+                        // the plain counter is "<n> FPS": swap its ending for the player's label
+                        return one(t.endsWith(" FPS") && !FpsLarp.INSTANCE.enabled ? t.substring(0, t.length() - 4) + lab(label) : t);
                 }
         }
 
@@ -79,13 +84,15 @@ public final class Mods {
                         super("cps", "CPS", "Clicks per second (left | right)", true, 0.005f, 0.14f);
                         hudLook(true);
                         right = setting("right", "Right clicks", "Also count right clicks", OFF_ON, 1);
+                        label = label("label", "Label", "Text after the number (empty for none)", " CPS");
                 }
 
                 private final Setting right;
+                private final Setting label;
 
                 @Override
                 protected List<String> lines(ClientView v) {
-                        return one(right.on() ? v.cps(0) + " | " + v.cps(1) + " CPS" : v.cps(0) + " CPS");
+                        return one((right.on() ? v.cps(0) + " | " + v.cps(1) : Integer.toString(v.cps(0))) + lab(label));
                 }
         }
 
@@ -96,10 +103,10 @@ public final class Mods {
                         facing = setting("facing", "Facing", "Show which way you're looking", OFF_ON, 1);
                         decimals = setting("decimals", "Decimals", "Show one decimal place", OFF_ON, 1);
                         compact = setting("compact", "Layout", "One line or one line per axis", new String[] { "Stacked", "One line" }, 0);
-                        labelX = textSetting("label_x", "X label", "Text before the X number (empty for none)", "X: ");
-                        labelY = textSetting("label_y", "Y label", "Text before the Y number", "Y: ");
-                        labelZ = textSetting("label_z", "Z label", "Text before the Z number", "Z: ");
-                        labelFacing = textSetting("label_facing", "Facing label", "Text before the direction", "Facing: ");
+                        labelX = label("label_x", "X label", "Text before the X number (empty for none)", "X: ");
+                        labelY = label("label_y", "Y label", "Text before the Y number (empty for none)", "Y: ");
+                        labelZ = label("label_z", "Z label", "Text before the Z number (empty for none)", "Z: ");
+                        labelFacing = label("label_facing", "Facing label", "Text before the direction (empty for none)", "Facing: ");
                 }
 
                 private final Setting facing;
@@ -114,8 +121,8 @@ public final class Mods {
                 @Override
                 protected List<String> lines(ClientView v) {
                         List<String> l = new ArrayList<>();
-                        String x = labelX.text() + n(v.x()), y = labelY.text() + n(v.y()), z = labelZ.text() + n(v.z());
-                        String f = facing.on() ? labelFacing.text() + facing(v.yaw()) : null;
+                        String x = lab(labelX) + n(v.x()), y = lab(labelY) + n(v.y()), z = lab(labelZ) + n(v.z());
+                        String f = facing.on() ? lab(labelFacing) + facing(v.yaw()) : null;
                         if (compact.on()) {
                                 // everything on one line, facing included
                                 l.add(x + "  " + y + "  " + z + (f == null ? "" : "  " + f));
@@ -158,12 +165,16 @@ public final class Mods {
                 public Ping() {
                         super("ping", "Ping", "Connection latency", false, 0.90f, 0.05f);
                         hudLook(true);
+                        label = label("label", "Label", "Text before the number (empty for none)", "Ping: ");
+                        unit = label("unit", "Unit", "Text after the number (empty for none)", " ms");
                 }
+
+                private final Setting label, unit;
 
                 @Override
                 protected List<String> lines(ClientView v) {
                         int p = v.pingMs();
-                        return one(p < 0 ? "Ping: n/a" : "Ping: " + p + " ms");
+                        return one(p < 0 ? lab(label) + "n/a" : lab(label) + p + lab(unit));
                 }
         }
 
@@ -172,13 +183,15 @@ public final class Mods {
                         super("clock", "Clock", "Local time", false, 0.90f, 0.01f);
                         hudLook(true);
                         format = setting("format", "Format", "24-hour or 12-hour time", new String[] { "24-hour", "12-hour" }, 0);
+                        label = label("label", "Label", "Text before the time (empty for none)", "");
                 }
 
                 private final Setting format;
+                private final Setting label;
 
                 @Override
                 protected List<String> lines(ClientView v) {
-                        return one(format.on() ? twelve(v.localTime()) : v.localTime());
+                        return one(lab(label) + (format.on() ? twelve(v.localTime()) : v.localTime()));
                 }
 
                 /** "13:05" -> "1:05 PM". */
@@ -446,10 +459,12 @@ public final class Mods {
                         super("toggle-sneak", "Toggle Sprint", "Tap sprint to keep sprinting", false, 0.005f, 0.95f);
                         hudLook(true);
                         category(GAMEPLAY);
-                        indicator = setting("indicator", "On-screen label", "Show [Sprinting (Toggled)] while it's on", OFF_ON, 1);
+                        indicator = setting("indicator", "On-screen label", "Show the label below while it's on", OFF_ON, 1);
+                        text = textSetting("text", "Label", "What the screen says while sprint is toggled on", "[Sprinting (Toggled)]");
                 }
 
                 private final Setting indicator;
+                private final Setting text;
 
                 @Override
                 public boolean isBlockedByServer() {
@@ -473,12 +488,12 @@ public final class Mods {
 
                 @Override
                 protected List<String> lines(ClientView v) {
-                        return sprintHeld() && indicator.on() ? one("[Sprinting (Toggled)]") : new ArrayList<String>();
+                        return sprintHeld() && indicator.on() && !text.text().isEmpty() ? one(text.text()) : new ArrayList<String>();
                 }
 
                 @Override
                 public HudBox preview(ClientView v, HudBox.Measure m) {
-                        return HudBox.lines(one("[Sprinting (Toggled)]"), m);
+                        return HudBox.lines(one(text.text().isEmpty() ? text.defText() : text.text()), m);
                 }
         }
 
@@ -490,7 +505,7 @@ public final class Mods {
                         super("zoom", "Zoom", "Hold C to zoom", true, 0f, 0f);
                         level = setting("level", "Zoom level", "How far you zoom in when you press the key", LEVEL_NAMES, 1);
                         scroll = setting("scroll", "Scroll to adjust", "Mouse wheel zooms further in or out while zooming", OFF_ON, 1);
-                        smooth = setting("smooth", "Smooth camera", "Cinematic camera while zoomed", OFF_ON, 0);
+                        smooth = setting("smooth", "Cinematic camera", "The camera glides smoothly while you're zoomed in", OFF_ON, 0);
                 }
 
                 /** Field of view while zoomed (Eaglercraft's zoom works in FOV degrees). */
@@ -593,10 +608,13 @@ public final class Mods {
                         category(PLEBNITE);
                         pips = setting("markers", "Squad markers", "Show teammates and waypoints on the strip", OFF_ON, 1);
                         safe = setting("safezone", "Safe zone", "A white square points to the middle of the storm", OFF_ON, 1);
+                        safeMatch = setting("safezone_match", "Safe zone only in a match",
+                                        "Only show the safe zone square during a PlebNite match", OFF_ON, 1);
                 }
 
                 private final Setting pips;
                 private final Setting safe;
+                private final Setting safeMatch;
 
                 public void setMarkers(List<Marker> m) {
                         markers = m == null ? new ArrayList<Marker>() : m;
@@ -665,7 +683,7 @@ public final class Mods {
                                 }
                         }
                         // the middle of the safe zone (world border center)
-                Storm st = safe.on() ? v.storm() : null;
+                Storm st = safe.on() && (!safeMatch.on() || v.inMatch()) ? v.storm() : null;
                 if (st != null && st.size < Storm.NO_STORM) {
                         double dx = st.centerX - v.x(), dz = st.centerZ - v.z();
                         if (dx * dx + dz * dz > 4.0) {
@@ -692,16 +710,16 @@ public final class Mods {
          */
         public static final class SquadPing extends Mod {
                 public SquadPing() {
-                        super("squad-ping", "Squad Ping", "Sneak + a key (F) marks a spot for your squad", true, 0f, 0f);
+                        super("squad-ping", "Squad Ping", "Sneak + your ping key marks a spot for your squad", true, 0f, 0f);
                         category(PLEBNITE);
-                        key = setting("key", "Key", "Hold Sneak and press this key to ping", KEY_NAMES, 0);
+                        key = keySetting("bind", "Key", "Hold Sneak and press this key to ping", 33, "key");
                 }
 
                 private final Setting key;
 
-                /** The key that pings while sneaking (an LWJGL key code). */
+                /** The key that pings while sneaking (an LWJGL key code; 0 = none). */
                 public int keyCode() {
-                        return KEY_CODES[key.get()];
+                        return key.get();
                 }
         }
 
@@ -715,12 +733,30 @@ public final class Mods {
                         super("storm", "Storm Tracker", "Distance to the storm and when it closes", false, 0.5f, 0.25f);
                         hudLook(false);
                         category(PLEBNITE);
+                        match = setting("match", "Only in a match", "Hide it outside a PlebNite match (lobby, other servers)", OFF_ON, 1);
                         timer = setting("timer", "Closing timer", "Show when the storm stops moving", OFF_ON, 1);
+                        next = setting("next", "Next zone", "While the storm closes: how far you are from where it will stop", OFF_ON, 1);
                         size = setting("size", "Safe zone size", "Show how wide the safe zone is", OFF_ON, 0);
+                        compact = setting("compact", "Layout", "Everything on one line, or one line each",
+                                        new String[] { "Stacked", "One line" }, 0);
+                        label = label("label", "Label", "The word before the distance (empty for none)", "Storm ");
                 }
 
+                private final Setting match;
                 private final Setting timer;
+                private final Setting next;
                 private final Setting size;
+                private final Setting compact;
+                private final Setting label;
+
+                /**
+                 * Blocks from the player to the edge the storm is closing to: positive
+                 * when already inside the next zone, negative when it still has to be
+                 * reached. Only meaningful while the storm is shrinking.
+                 */
+                public static double nextEdge(Storm st) {
+                        return st.edge - (st.size - st.target) / 2.0;
+                }
 
                 @Override
                 public boolean hasHud() {
@@ -742,7 +778,7 @@ public final class Mods {
                 @Override
                 public HudBox layout(ClientView v, HudBox.Measure m) {
                         Storm st = v.storm();
-                        if (st == null || st.size >= Storm.NO_STORM) {
+                        if (st == null || st.size >= Storm.NO_STORM || (match.on() && !v.inMatch())) {
                                 return null;
                         }
                         return draw(st, m);
@@ -755,7 +791,7 @@ public final class Mods {
                                 head = "IN THE STORM  " + (int) Math.ceil(-st.edge) + "m to safety";
                                 hc = 0xFFFF5555;
                         } else {
-                                head = "Storm " + (int) Math.floor(st.edge) + "m away";
+                                head = lab(label) + (int) Math.floor(st.edge) + "m away";
                                 hc = st.edge < 15 ? 0xFFFFAA00 : HudBox.TEXT;
                         }
                         List<String> rest = new ArrayList<>();
@@ -768,9 +804,24 @@ public final class Mods {
                                         rest.add("Holding");
                                 }
                         }
+                        int nextAt = -1;
+                        if (next.on() && st.shrinking() && st.inside()) {
+                                double ne = nextEdge(st);
+                                nextAt = rest.size();
+                                rest.add(ne >= 0 ? "In the next zone" : "Next zone " + (int) Math.ceil(-ne) + "m");
+                        }
                         if (size.on()) {
                                 rest.add("Safe zone " + (int) Math.round(st.size)
                                                 + (st.shrinking() || st.growing() ? " to " + (int) Math.round(st.target) : ""));
+                        }
+                        if (compact.on() && !rest.isEmpty()) {
+                                StringBuilder one = new StringBuilder(head);
+                                for (String r : rest) {
+                                        one.append("  \u00b7  ").append(r);
+                                }
+                                head = one.toString();
+                                rest.clear();
+                                nextAt = -1;
                         }
                         int w = m.width(head);
                         for (String r : rest) {
@@ -789,7 +840,9 @@ public final class Mods {
                         b.rect(p + 3, p + 3, 3, 1, ic);
                         b.text(head, p + iw, p, hc, false);
                         for (int i = 0; i < rest.size(); i++) {
-                                b.text(rest.get(i), p + iw, p + (i + 1) * HudBox.LINE_H, st.shrinking() && i == 0 ? 0xFFD6C2FF : HudBox.TEXT, false);
+                                int c = i == nextAt ? (nextEdge(st) >= 0 ? 0xFF7DF0A0 : 0xFFFFAA00)
+                                                : st.shrinking() && i == 0 && timer.on() ? 0xFFD6C2FF : HudBox.TEXT;
+                                b.text(rest.get(i), p + iw, p + (i + 1) * HudBox.LINE_H, c, false);
                         }
                         return b;
                 }

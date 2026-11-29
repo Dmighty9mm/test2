@@ -15,22 +15,49 @@ public final class MoreMods {
 
 	// ==================== info HUDs ====================
 
-	/** How fast you move, from your position over the last quarter second. */
+	/** How fast you move: the distance covered in the last game tick (20 a second), so it follows you at once. */
 	public static final class Speed extends Mods.TextMod {
 		public Speed() {
 			super("speed", "Speed", "How fast you're moving", false, 0.005f, 0.30f);
 			hudLook(true);
 			unit = setting("unit", "Unit", "Blocks per second or km/h", new String[] { "Blocks/s", "km/h" }, 0);
 			vertical = setting("vertical", "Count falling", "Include up and down movement", OFF_ON, 0);
-			label = textSetting("label", "Label", "Text before the number", "Speed: ");
+			label = label("label", "Label", "Text before the number (empty for none)", "Speed: ");
 		}
 
 		private final Setting unit, vertical, label;
 		private double lx, ly, lz = Double.NaN;
 		private long lt;
+		private long ltick = -1;
 		private double speed;
 
-		/** Blocks per second, updated from positions (time in ms). */
+		/**
+		 * Blocks per second. With the game's tick count it is the move of the last
+		 * tick; without one ({@code tick} below 0) it is measured over the time
+		 * since the last call ({@code now} in ms).
+		 */
+		public double sample(double x, double y, double z, long now, long tick) {
+			if (tick < 0) {
+				return sample(x, y, z, now);
+			}
+			if (Double.isNaN(lz) || tick < ltick || tick - ltick > 40) {
+				speed = 0;
+			} else if (tick == ltick) {
+				return speed;
+			} else {
+				double dx = x - lx, dy = vertical.on() ? y - ly : 0, dz = z - lz;
+				double s = Math.sqrt(dx * dx + dy * dy + dz * dz) * 20.0 / (tick - ltick);
+				speed = s > 200 ? speed : s; // a teleport is not speed
+			}
+			lx = x;
+			ly = y;
+			lz = z;
+			ltick = tick;
+			lt = now;
+			return speed;
+		}
+
+		/** Blocks per second from positions and wall-clock time only (ms). */
 		public double sample(double x, double y, double z, long now) {
 			if (Double.isNaN(lz) || now < lt || now - lt > 2000) {
 				lx = x;
@@ -41,7 +68,7 @@ public final class MoreMods {
 				return speed;
 			}
 			long dt = now - lt;
-			if (dt >= 250) {
+			if (dt >= 50) {
 				double dx = x - lx, dy = vertical.on() ? y - ly : 0, dz = z - lz;
 				double s = Math.sqrt(dx * dx + dy * dy + dz * dz) * 1000.0 / dt;
 				speed = s > 200 ? speed : s; // a teleport is not speed
@@ -58,13 +85,13 @@ public final class MoreMods {
 			if (!v.inWorld()) {
 				return new ArrayList<String>();
 			}
-			double s = sample(v.x(), v.y(), v.z(), System.currentTimeMillis());
-			return one(label.text() + format(s, unit.get()));
+			double s = sample(v.x(), v.y(), v.z(), System.currentTimeMillis(), v.gameTicks());
+			return one(lab(label) + format(s, unit.get()));
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + format(4.32, unit.get())), m);
+			return HudBox.lines(one(lab(label) + format(4.32, unit.get())), m);
 		}
 
 		public static String format(double bps, int unit) {
@@ -78,30 +105,36 @@ public final class MoreMods {
 			super("day-counter", "Day Counter", "The in-game day and time", false, 0.005f, 0.34f);
 			hudLook(true);
 			time = setting("time", "Show time", "Also show the in-game clock", OFF_ON, 1);
+			label = label("label", "Label", "Text before the day number (empty for none)", "Day ");
 		}
 
 		private final Setting time;
+		private final Setting label;
 
 		@Override
 		protected List<String> lines(ClientView v) {
 			long t = v.worldTime();
-			return t < 0 ? new ArrayList<String>() : one(text(t, time.on()));
+			return t < 0 ? new ArrayList<String>() : one(text(t, time.on(), lab(label)));
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(text(24000L * 11 + 7000, time.on())), m);
+			return HudBox.lines(one(text(24000L * 11 + 7000, time.on(), lab(label))), m);
 		}
 
 		/** Tick 0 is 6:00; day 1 is the first. */
 		public static String text(long ticks, boolean clock) {
+			return text(ticks, clock, "Day ");
+		}
+
+		public static String text(long ticks, boolean clock, String label) {
 			long day = ticks / 24000L + 1;
 			if (!clock) {
-				return "Day " + day;
+				return label + day;
 			}
 			long tod = (ticks % 24000L + 6000L) % 24000L;
 			long h = tod / 1000L, mi = (tod % 1000L) * 60L / 1000L;
-			return "Day " + day + "  " + h + ":" + (mi < 10 ? "0" : "") + mi;
+			return label + day + "  " + h + ":" + (mi < 10 ? "0" : "") + mi;
 		}
 	}
 
@@ -109,7 +142,7 @@ public final class MoreMods {
 		public Biome() {
 			super("biome", "Biome", "The biome you're standing in", false, 0.005f, 0.38f);
 			hudLook(true);
-			label = textSetting("label", "Label", "Text before the biome", "Biome: ");
+			label = label("label", "Label", "Text before the biome (empty for none)", "Biome: ");
 		}
 
 		private final Setting label;
@@ -117,12 +150,12 @@ public final class MoreMods {
 		@Override
 		protected List<String> lines(ClientView v) {
 			String b = v.biome();
-			return b == null ? new ArrayList<String>() : one(label.text() + b);
+			return b == null ? new ArrayList<String>() : one(lab(label) + b);
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + "Plains"), m);
+			return HudBox.lines(one(lab(label) + "Plains"), m);
 		}
 	}
 
@@ -130,7 +163,7 @@ public final class MoreMods {
 		public Server() {
 			super("server-address", "Server Address", "The server you're playing on", false, 0.005f, 0.42f);
 			hudLook(true);
-			label = textSetting("label", "Label", "Text before the address", "");
+			label = label("label", "Label", "Text before the address (empty for none)", "");
 		}
 
 		private final Setting label;
@@ -138,12 +171,12 @@ public final class MoreMods {
 		@Override
 		protected List<String> lines(ClientView v) {
 			String s = v.server();
-			return s == null ? new ArrayList<String>() : one(label.text() + strip(s));
+			return s == null ? new ArrayList<String>() : one(lab(label) + strip(s));
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + "eagler.plebmc.top"), m);
+			return HudBox.lines(one(lab(label) + "eagler.plebmc.top"), m);
 		}
 
 		/** "wss://eagler.plebmc.top/" -> "eagler.plebmc.top". */
@@ -164,7 +197,7 @@ public final class MoreMods {
 			super("arrow-counter", "Arrow Counter", "Arrows in your inventory", false, 0.005f, 0.46f);
 			hudLook(true);
 			hideEmpty = setting("hide", "Hide at zero", "Only show it when you carry arrows", OFF_ON, 1);
-			label = textSetting("label", "Label", "Text before the count", "Arrows: ");
+			label = label("label", "Label", "Text before the count (empty for none)", "Arrows: ");
 		}
 
 		private final Setting hideEmpty, label;
@@ -175,12 +208,12 @@ public final class MoreMods {
 			if (!v.inWorld() || (n == 0 && hideEmpty.on())) {
 				return new ArrayList<String>();
 			}
-			return one(label.text() + n);
+			return one(lab(label) + n);
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + "64"), m);
+			return HudBox.lines(one(lab(label) + "64"), m);
 		}
 	}
 
@@ -188,7 +221,7 @@ public final class MoreMods {
 		public LightLevel() {
 			super("light-level", "Light Level", "Block light where you stand (mobs spawn below 8)", false, 0.005f, 0.50f);
 			hudLook(true);
-			label = textSetting("label", "Label", "Text before the level", "Light: ");
+			label = label("label", "Label", "Text before the level (empty for none)", "Light: ");
 		}
 
 		private final Setting label;
@@ -196,12 +229,12 @@ public final class MoreMods {
 		@Override
 		protected List<String> lines(ClientView v) {
 			int l = v.light();
-			return l < 0 ? new ArrayList<String>() : one(label.text() + l + (l < 8 ? " (mobs)" : ""));
+			return l < 0 ? new ArrayList<String>() : one(lab(label) + l + (l < 8 ? " (mobs)" : ""));
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + "12"), m);
+			return HudBox.lines(one(lab(label) + "12"), m);
 		}
 	}
 
@@ -210,7 +243,7 @@ public final class MoreMods {
 		public SessionTimer() {
 			super("session-timer", "Session Timer", "How long you've been playing this session", false, 0.005f, 0.54f);
 			hudLook(true);
-			label = textSetting("label", "Label", "Text before the time", "Session: ");
+			label = label("label", "Label", "Text before the time (empty for none)", "Session: ");
 		}
 
 		private final Setting label;
@@ -229,12 +262,12 @@ public final class MoreMods {
 				start = now;
 				where = s;
 			}
-			return one(label.text() + duration((now - start) / 1000L));
+			return one(lab(label) + duration((now - start) / 1000L));
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + duration(754)), m);
+			return HudBox.lines(one(lab(label) + duration(754)), m);
 		}
 
 		public static String duration(long sec) {
@@ -448,16 +481,206 @@ public final class MoreMods {
 		public Waypoints() {
 			super("waypoints", "Waypoints", "Make your own waypoints: press a key (B) to add and manage them", true, 0f, 0f);
 			category(GAMEPLAY);
-			key = setting("key", "Key", "Opens your waypoints", KEY_NAMES, 7);
+			key = keySetting("bind", "Key", "Opens your waypoints", 48, "key");
 			beams = setting("beams", "Sky beams", "A beam of light at each of your waypoints", OFF_ON, 1);
 		}
 
 		public int keyCode() {
-			return KEY_CODES[key.get()];
+			return key.get();
 		}
 
 		public boolean beams() {
 			return beams.on();
+		}
+	}
+
+	/**
+	 * The timer a server runs for you (a match clock, a playtime counter): a HUD
+	 * element like any other, so it can be turned off, moved, resized and recolored.
+	 */
+	public static final class ServerTimer extends Mod {
+		public ServerTimer() {
+			super("stopwatch", "Playtime Counter", "The server's timer (playtime, match time): turn it off or move it", true, 0.5f, 0.18f);
+			hudLook(true);
+			icon = setting("icon", "Clock icon", "The little stopwatch before the time", OFF_ON, 1);
+			hundredths = setting("hundredths", "Hundredths", "Show hundredths of a second", OFF_ON, 1);
+			label = label("label", "Label", "Text before the time (empty for none)", "");
+		}
+
+		private final Setting icon, hundredths, label;
+
+		@Override
+		public boolean hasHud() {
+			return true;
+		}
+
+		@Override
+		public boolean centerAnchored() {
+			return true;
+		}
+
+		@Override
+		public HudBox layout(ClientView v, HudBox.Measure m) {
+			net.plebmc.client.apollo.module.StopwatchModule sw = net.plebmc.client.apollo.Apollo
+					.module(net.plebmc.client.apollo.module.StopwatchModule.class);
+			if (sw == null || !sw.isEnabled() || !sw.isShown()) {
+				return null;
+			}
+			return box(sw.elapsedMs(net.plebmc.client.apollo.Apollo.now()), sw.isRunning(), m);
+		}
+
+		@Override
+		public HudBox preview(ClientView v, HudBox.Measure m) {
+			HudBox b = layout(v, m);
+			return b != null ? b : box(754320, true, m);
+		}
+
+		public String text(long ms) {
+			String s = net.plebmc.client.apollo.module.StopwatchModule.format(ms);
+			return lab(label) + (hundredths.on() ? s : s.substring(0, s.length() - 3));
+		}
+
+		HudBox box(long ms, boolean running, HudBox.Measure m) {
+			String s = text(ms);
+			int left = icon.on() ? 12 : 4;
+			HudBox b = new HudBox();
+			b.rect(0, 0, left + m.width(s) + 3, 13, HudBox.BG);
+			// a paused timer is yellow; a running one takes the Text color option
+			int c = running ? HudBox.TEXT : 0xFFFFFF55;
+			if (icon.on()) {
+				b.rect(3, 4, 6, 6, 0xFF555555);
+				b.rect(4, 5, 4, 4, c == HudBox.TEXT ? 0xFFFFFFFF : c);
+				b.rect(5, 2, 2, 2, 0xFF555555);
+				b.rect(6, 6, 1, 2, 0xFF000000);
+			}
+			b.text(s, left, 3, c, false);
+			return b;
+		}
+	}
+
+	/** Stars instead of your password while you type /login, /l, /register or /reg in chat. */
+	public static final class PasswordHider extends Mod {
+		public PasswordHider() {
+			super("password-hider", "Password Hider", "Shows stars instead of your password when you type /login or /register", true, 0f, 0f);
+			category(GAMEPLAY);
+			history = setting("history", "Keep out of history", "Login commands aren't kept in the chat's up-arrow history", OFF_ON, 1);
+		}
+
+		private final Setting history;
+
+		public boolean skipHistory() {
+			return isActive() && history.on();
+		}
+	}
+
+	/** Remembers one password per server and fills it in after /login or /register when you press Tab. */
+	public static final class PasswordManager extends Mod {
+		public PasswordManager() {
+			super("password-manager", "Password Manager", "Saves your password for a server; type /login and press Tab to fill it in", true, 0f, 0f);
+			category(GAMEPLAY);
+			ask = setting("ask", "Offer to save", "After you log in, ask in chat whether to save that password", OFF_ON, 1);
+		}
+
+		private final Setting ask;
+
+		public boolean asks() {
+			return isActive() && ask.on();
+		}
+	}
+
+	/**
+	 * Ping Equalizer: holds everything you send and receive back a little, so
+	 * your ping comes out at the chosen number (when it is lower to begin
+	 * with). The whole connection is delayed the same way a slower line would
+	 * be; nothing is hidden from the server, and a server can turn it off.
+	 */
+	public static final class PingEqualizer extends Mod {
+		public static final int[] TARGETS = { 50, 75, 100, 125, 150, 200, 250, 300 };
+		public static final String[] TARGET_NAMES = { "50 ms", "75 ms", "100 ms", "125 ms", "150 ms", "200 ms", "250 ms",
+				"300 ms" };
+		/** The most this ever adds, both ways together. */
+		public static final int MAX_ADDED = 400;
+		static final long STEP_MS = 1000L;
+		static final long SETTLE_MS = 15000L;
+		static final long WARMUP_MS = 12000L;
+
+		public PingEqualizer() {
+			super("ping-equalizer", "Ping Equalizer", "Adds delay so your ping sits at the number you pick (never lowers it)", false, 0f, 0f);
+			category(GAMEPLAY);
+			target = setting("target", "Target ping", "The ping to bring a faster connection up to", TARGET_NAMES, 2);
+		}
+
+		private final Setting target;
+		private double added;
+		private long steppedAt;
+		private long holdUntil;
+		private long since;
+		private int lastTarget = -1;
+
+		public int targetMs() {
+			return TARGETS[target.get()];
+		}
+
+		/**
+		 * Call often with the ping the server reports (tab list, -1 when unknown)
+		 * and the time in ms. The reported ping already includes the delay added
+		 * so far and follows it slowly, so the delay is nudged toward the target a
+		 * step at a time instead of being set in one go.
+		 */
+		public void update(int reportedPing, long now) {
+			if (!isActive()) {
+				reset();
+				return;
+			}
+			if (since == 0) {
+				since = now;
+			}
+			if (reportedPing == 0 && now - since < WARMUP_MS && now >= since) {
+				return; // just joined: the server hasn't measured the ping yet
+			}
+			if (lastTarget != targetMs()) {
+				// a new target: start from the delay that would be right if the ping shown is settled
+				lastTarget = targetMs();
+				if (reportedPing >= 0) {
+					added = clamp(added + (lastTarget - reportedPing));
+				}
+				// the server's number takes a while to follow: leave it alone until it has
+				holdUntil = now + SETTLE_MS;
+				steppedAt = now;
+				return;
+			}
+			if (reportedPing < 0 || now < holdUntil && holdUntil - now <= SETTLE_MS
+					|| now - steppedAt < STEP_MS && now >= steppedAt) {
+				return;
+			}
+			steppedAt = now;
+			double err = targetMs() - reportedPing;
+			if (Math.abs(err) >= 2) {
+				added = clamp(added + err * 0.08);
+			}
+		}
+
+		private static double clamp(double v) {
+			return Math.max(0, Math.min(MAX_ADDED, v));
+		}
+
+		/** The delay for each direction right now, in ms (0 when off or blocked). */
+		public int delayEachWay() {
+			return isActive() ? (int) Math.round(added / 2) : 0;
+		}
+
+		/** The delay both ways together, in ms. */
+		public int addedMs() {
+			return isActive() ? (int) Math.round(added) : 0;
+		}
+
+		/** A new connection: start over. */
+		public void reset() {
+			added = 0;
+			steppedAt = 0;
+			holdUntil = 0;
+			since = 0;
+			lastTarget = -1;
 		}
 	}
 

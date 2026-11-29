@@ -1,16 +1,21 @@
 package net.plebmc.forge.mixin;
 
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.ItemRenderer;
+import net.minecraft.client.entity.AbstractClientPlayer;
+import net.minecraft.item.ItemStack;
+import net.plebmc.client.hud.PlebTweaks;
 import net.plebmc.client.hud.PlebVisuals;
 
-/** Overlays mod: the on-fire overlay pushed down (Low) or hidden. */
+/** Overlays mod: the on-fire overlay pushed down (Low) or hidden. View Model: the hand's place, size, side and swing. */
 @Mixin(ItemRenderer.class)
 public abstract class MixinItemRenderer {
 
@@ -36,5 +41,26 @@ public abstract class MixinItemRenderer {
 			GlStateManager.popMatrix();
 			plebmc$firePushed = false;
 		}
+	}
+
+	@Shadow
+	private ItemStack itemToRender;
+	@Unique
+	private boolean plebmc$mirrored;
+
+	@Redirect(method = "renderItemInFirstPerson", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/entity/AbstractClientPlayer;getSwingProgress(F)F"))
+	private float plebmc$swing(AbstractClientPlayer player, float partialTicks) {
+		return PlebTweaks.swing(player.getSwingProgress(partialTicks));
+	}
+
+	@Inject(method = "renderItemInFirstPerson", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;pushMatrix()V", shift = At.Shift.AFTER))
+	private void plebmc$viewModel(float partialTicks, CallbackInfo ci) {
+		plebmc$mirrored = PlebTweaks.viewModelBegin(this.itemToRender);
+	}
+
+	@Inject(method = "renderItemInFirstPerson", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/renderer/GlStateManager;popMatrix()V"))
+	private void plebmc$viewModelEnd(float partialTicks, CallbackInfo ci) {
+		PlebTweaks.viewModelEnd(plebmc$mirrored);
+		plebmc$mirrored = false;
 	}
 }

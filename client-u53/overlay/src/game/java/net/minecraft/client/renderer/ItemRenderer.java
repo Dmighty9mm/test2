@@ -311,7 +311,7 @@ public class ItemRenderer {
 		float f = 1.0F
 				- (this.prevEquippedProgress + (this.equippedProgress - this.prevEquippedProgress) * partialTicks);
 		EntityPlayerSP entityplayersp = this.mc.thePlayer;
-		float f1 = entityplayersp.getSwingProgress(partialTicks);
+		float f1 = net.plebmc.client.hud.PlebTweaks.swing(entityplayersp.getSwingProgress(partialTicks));
 		float f2 = entityplayersp.prevRotationPitch
 				+ (entityplayersp.rotationPitch - entityplayersp.prevRotationPitch) * partialTicks;
 		float f3 = entityplayersp.prevRotationYaw
@@ -321,6 +321,8 @@ public class ItemRenderer {
 		this.func_178110_a((EntityPlayerSP) entityplayersp, partialTicks);
 		GlStateManager.enableRescaleNormal();
 		GlStateManager.pushMatrix();
+		// PlebClient: View Model (position, size, left hand)
+		boolean plebMirrored = net.plebmc.client.hud.PlebTweaks.viewModelBegin(this.itemToRender);
 		if (this.itemToRender != null) {
 			if (this.itemToRender.getItem() == Items.filled_map) {
 				this.renderItemMap(entityplayersp, f2, f, f1);
@@ -356,6 +358,7 @@ public class ItemRenderer {
 			this.func_178095_a(entityplayersp, f, f1);
 		}
 
+		net.plebmc.client.hud.PlebTweaks.viewModelEnd(plebMirrored);
 		GlStateManager.popMatrix();
 		GlStateManager.disableRescaleNormal();
 		RenderHelper.disableStandardItemLighting();

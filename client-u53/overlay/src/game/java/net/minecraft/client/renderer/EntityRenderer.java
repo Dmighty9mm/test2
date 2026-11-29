@@ -491,6 +491,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 	 */
 	private void orientCamera(float partialTicks) {
 		Entity entity = this.mc.getRenderViewEntity();
+		float[] plebFreelook = net.plebmc.client.hud.PlebTweaks.freelookBegin(entity); // PlebClient: Freelook
 		float f = entity.getEyeHeight();
 		double d0 = entity.prevPosX + (entity.posX - entity.prevPosX) * (double) partialTicks;
 		double d1 = entity.prevPosY + (entity.posY - entity.prevPosY) * (double) partialTicks + (double) f;
@@ -585,6 +586,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 		d1 = entity.prevPosY + (entity.posY - entity.prevPosY) * (double) partialTicks + (double) f;
 		d2 = entity.prevPosZ + (entity.posZ - entity.prevPosZ) * (double) partialTicks;
 		this.cloudFog = this.mc.renderGlobal.hasCloudFog(d0, d1, d2, partialTicks);
+		net.plebmc.client.hud.PlebTweaks.freelookEnd(entity, plebFreelook);
 	}
 
 	/**+
@@ -881,6 +883,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 	}
 
 	public void func_181560_a(float parFloat1, long parLong1) {
+		net.plebmc.client.hud.PlebClient.frame(); // PlebClient: once a frame (Ping Equalizer sends what is due)
 		if (!initializedOF) {
 			Config.frameInitHook();
 			initializedOF = true;
@@ -916,11 +919,16 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 				this.smoothCamPartialTicks = parFloat1;
 				f2 = this.smoothCamFilterX * f4;
 				f3 = this.smoothCamFilterY * f4;
-				this.mc.thePlayer.setAngles(f2, f3 * (float) b0);
+				if (!net.plebmc.client.hud.PlebTweaks.freelookTurn(f2, f3 * (float) b0)) {
+					this.mc.thePlayer.setAngles(f2, f3 * (float) b0);
+				}
 			} else {
 				this.smoothCamYaw = 0.0F;
 				this.smoothCamPitch = 0.0F;
-				this.mc.thePlayer.setAngles(f2, f3 * (float) b0);
+				// PlebClient: while freelooking the mouse turns the camera, not the player
+				if (!net.plebmc.client.hud.PlebTweaks.freelookTurn(f2, f3 * (float) b0)) {
+					this.mc.thePlayer.setAngles(f2, f3 * (float) b0);
+				}
 			}
 		}
 
@@ -984,6 +992,8 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 					GlStateManager.depthMask(true);
 					GlStateManager.enableDepth();
 					GlStateManager.disableBlend();
+					// PlebClient: its own HUD (mods, overlays) is drawn fresh every frame, over the buffered one
+					net.plebmc.client.hud.PlebClient.renderHudFrame(l, i1, parFloat1);
 					if (this.mc.gameSettings.hudPlayer) { // give the player model HUD good fps
 						this.mc.ingameGUI.drawEaglerPlayerOverlay(l - 3,
 								3 + this.mc.ingameGUI.overlayDebug.playerOffset, parFloat1);

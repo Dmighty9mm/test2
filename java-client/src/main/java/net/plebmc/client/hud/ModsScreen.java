@@ -19,6 +19,8 @@ public final class ModsScreen extends PlebScreen {
 
 	private String category;
 	private GuiTextField search;
+	/** The search text the cards on screen were laid out for. */
+	private String shownQuery = "";
 	private final Scroll scroll = new Scroll();
 	private final List<Card> cards = new ArrayList<>();
 	private int wx, wy, ww, wh;
@@ -76,8 +78,11 @@ public final class ModsScreen extends PlebScreen {
 			t.tip = on + " of " + total + " on";
 			ry += 20;
 		}
-		// your hats and cloaks, one click from Right Shift
-		Button cos = button("Cosmetics", rx, Math.max(ry + 6, wy + wh - 8 - 20), rw, 20,
+		// move and resize what's on screen, then your hats and cloaks, one click from Right Shift
+		int cosY = Math.max(ry + 6 + 24, wy + wh - 8 - 20);
+		Button hud = button("HUD editor", rx, cosY - 24, rw, 20, () -> this.mc.displayGuiScreen(new HudEditorScreen(this)));
+		hud.icon("hud").tip = "Move, resize and recolor what's on your screen";
+		Button cos = button("Cosmetics", rx, cosY, rw, 20,
 				() -> this.mc.displayGuiScreen(LoginGateScreen.orSignIn(this, () -> new ShopScreen(this))));
 		cos.style(Style.PRIMARY).icon("shop").tip = "Wear and try on your hats and cloaks";
 
@@ -92,6 +97,7 @@ public final class ModsScreen extends PlebScreen {
 		int gap = 6;
 		int cw = (gw - (cols - 1) * gap) / cols;
 		int ch = 46;
+		shownQuery = search.getText();
 		String q = search.getText().trim().toLowerCase(Locale.ROOT);
 		int i = 0;
 		for (Mod m : PlebClient.mods().all()) {
@@ -215,8 +221,11 @@ public final class ModsScreen extends PlebScreen {
 			}
 			// fall through so the list shows every mod again
 		}
-		scroll.reset();
-		rebuild();
+		if (!search.getText().equals(shownQuery)) {
+			// only a changed search lays the cards out again (selecting text with Ctrl+A doesn't)
+			scroll.reset();
+			rebuild();
+		}
 		search.setFocused(true);
 	}
 
@@ -226,8 +235,9 @@ public final class ModsScreen extends PlebScreen {
 			back();
 			return;
 		}
-		// start typing anywhere to search
-		if (Character.isLetterOrDigit(c)) {
+		// start typing anywhere to search; Ctrl+A / Ctrl+V / Ctrl+C / Ctrl+X work without clicking the box first
+		if (Character.isLetterOrDigit(c) || GuiScreen.isKeyComboCtrlA(key) || GuiScreen.isKeyComboCtrlV(key)
+				|| GuiScreen.isKeyComboCtrlC(key) || GuiScreen.isKeyComboCtrlX(key) || (key == 14 && !search.getText().isEmpty())) {
 			search.setFocused(true);
 			search.textboxKeyTyped(c, key);
 			typed();

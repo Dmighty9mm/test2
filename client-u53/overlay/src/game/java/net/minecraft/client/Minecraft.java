@@ -1060,6 +1060,7 @@ public class Minecraft implements IThreadListener {
 			} else {
 				switch (this.objectMouseOver.typeOfHit) {
 				case ENTITY:
+					net.plebmc.client.hud.PlebTweaks.onAttack(this.objectMouseOver.entityHit); // PlebClient: reach, particles
 					this.playerController.attackEntity(this.thePlayer, this.objectMouseOver.entityHit);
 					break;
 				case BLOCK:
@@ -2479,4 +2480,4 @@ public class Minecraft implements IThreadListener {
 	public DefaultResourcePack getDefaultResourcePack() {
 		return mcDefaultResourcePack;
 	}
-}
+}

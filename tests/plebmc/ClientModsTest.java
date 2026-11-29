@@ -16,6 +16,7 @@ import net.plebmc.client.mods.HudBox;
 import net.plebmc.client.mods.Mod;
 import net.plebmc.client.mods.ModRegistry;
 import net.plebmc.client.mods.Mods;
+import net.plebmc.client.mods.Passwords;
 import net.plebmc.client.mods.SettingsStore;
 import net.plebmc.client.network.PluginChannels;
 
@@ -97,6 +98,8 @@ public class ClientModsTest {
                 List<Gear> armor = new ArrayList<>(Arrays.asList(null, null, null, null));
                 Gear held;
                 Storm storm;
+                boolean match;
+                float saturation = -1f;
                 List<Mate> squad = new ArrayList<>();
                 float health = 20f;
                 Map<String, Integer> supplies = new HashMap<>();
@@ -114,6 +117,16 @@ public class ClientModsTest {
                 @Override
                 public Storm storm() {
                         return storm;
+                }
+
+                @Override
+                public boolean inMatch() {
+                        return match;
+                }
+
+                @Override
+                public float saturation() {
+                        return saturation;
                 }
 
                 @Override
@@ -148,6 +161,201 @@ public class ClientModsTest {
                 return "{\"@type\":\"type.googleapis.com/lunarclient.apollo.configurable.v1.OverrideConfigurableSettingsMessage\","
                                 + "\"configurable_settings\":[{\"apollo_module\":\"mod_setting\",\"enable\":true,\"properties\":" + props
                                 + "}]}";
+        }
+
+        /** Labels for every mod, pressed-key binds, match detection and the mods of the tooltips/particles batch. */
+        static void newBatch(FakeView v) {
+                ModRegistry r = new ModRegistry();
+
+                // ---- labels: every text mod has them, they can be retyped, emptied or switched off together
+                check(r.fps.layout(v, M).texts.get(0).text.equals("144 FPS"), "FPS default label");
+                r.fps.setting("label").setText(" frames");
+                check(r.fps.layout(v, M).texts.get(0).text.equals("144 frames"), "FPS custom label");
+                r.fps.setting("labels").set(0);
+                check(r.fps.layout(v, M).texts.get(0).text.equals("144"), "FPS without a label");
+                check(r.cps.layout(v, M).texts.get(0).text.equals("9 | 2 CPS"), "CPS default label");
+                r.cps.setting("label").setText("");
+                check(r.cps.layout(v, M).texts.get(0).text.equals("9 | 2"), "CPS empty label");
+                check(r.ping.layout(v, M).texts.get(0).text.equals("Ping: n/a"), "ping label");
+                r.ping.setting("labels").set(0);
+                check(r.ping.layout(v, M).texts.get(0).text.equals("n/a"), "ping without labels");
+                r.coordinates.setting("labels").set(0);
+                HudBox c = r.coordinates.layout(v, M);
+                check(c.texts.get(0).text.equals("-12.3") && c.texts.get(3).text.equals("North (-Z)"), "coordinates with labels off");
+                r.coordinates.setting("labels").set(1);
+                r.coordinates.setting("label_facing").setText("");
+                c = r.coordinates.layout(v, M);
+                check(c.texts.get(0).text.equals("X: -12.3") && c.texts.get(3).text.equals("North (-Z)"), "only the Facing label emptied");
+                r.clock.setting("label").setText("Time ");
+                check(r.clock.layout(v, M).texts.get(0).text.equals("Time 13:37"), "clock label");
+                check(net.plebmc.client.mods.MoreMods.DayCounter.text(24000L * 2, false, "D").equals("D3"), "day counter label");
+                int labelled = 0, text = 0;
+                for (Mod m : r.all()) {
+                        if (m instanceof Mods.TextMod) {
+                                text++;
+                                boolean has = false;
+                                for (Mod.Setting st : m.settings()) {
+                                        has |= st.isText();
+                                }
+                                labelled += has ? 1 : 0;
+                                if (!has) {
+                                        check(m == r.potions, m.name() + " has a label to customize");
+                                }
+                        }
+                }
+                check(labelled == text - 1, "every text HUD mod but Potion effects has a label (" + labelled + " of " + text + ")");
+
+                // ---- key binds: stored as key codes, old list choices carried over
+                check(r.squadPing.keyCode() == 33 && r.waypoints.keyCode() == 48 && r.freelook.keyCode() == 56, "default keys F, B, Left Alt");
+                Mod.Setting bind = r.squadPing.setting("bind");
+                check(bind.isKey() && r.squadPing.setting("key") == null, "the key is a bind, not a list");
+                bind.set(19);
+                bind.next();
+                check(r.squadPing.keyCode() == 19, "a pressed key is stored as its code (and cycling does nothing)");
+                bind.set(0);
+                check(r.squadPing.keyCode() == 0, "a bind can be cleared");
+                bind.set(999);
+                check(r.squadPing.keyCode() == 33, "a bad code falls back to the default");
+                MapStore old = new MapStore();
+                old.set(ModRegistry.STORE_KEY, "{\"squad-ping\":{\"on\":true,\"opts\":{\"key\":3}},\"waypoints\":{\"on\":true,\"opts\":{\"key\":13}}}");
+                ModRegistry migrated = new ModRegistry();
+                migrated.load(old);
+                check(migrated.squadPing.keyCode() == 19 && migrated.waypoints.keyCode() == 36, "saved list choices (R, J) become those keys");
+                MapStore again = new MapStore();
+                migrated.squadPing.setting("bind").set(42);
+                migrated.save(again);
+                ModRegistry reload = new ModRegistry();
+                reload.load(again);
+                check(reload.squadPing.keyCode() == 42, "a pressed key (Left Shift) is saved and loaded");
+
+                // ---- match detection
+                net.plebmc.client.mods.MatchState ms = new net.plebmc.client.mods.MatchState();
+                Object world = new Object();
+                Storm still = new Storm(0, 0, 500, 500, 0, 100);
+                check(!ms.update(world, still, false, false), "a border that sits still is not a match (lobby)");
+                check(!ms.update(world, null, true, true), "no border: no match");
+                check(ms.update(world, still, true, false), "match timer running: match");
+                check(ms.update(world, still, false, true), "in a squad: match");
+                check(!ms.update(world, still, false, false), "timer and squad gone, border never moved: not a match");
+                check(ms.update(world, new Storm(0, 0, 480, 200, 30_000, 90), false, false), "a closing storm: match");
+                check(ms.update(world, new Storm(0, 0, 200, 200, 0, 50), false, false), "the storm stopped, but it has moved: still the match");
+                check(!ms.update(new Object(), still, false, false), "a new world starts again");
+
+                // ---- scrollable tooltips
+                net.plebmc.client.mods.ExtraMods.TooltipScroll tt = r.tooltipScroll;
+                check(tt.isEnabled(), "scrollable tooltips on by default");
+                tt.subject("Sword#12");
+                tt.wheel(-1, false);
+                tt.wheel(-1, false);
+                check(tt.dy() == -24 && tt.dx() == 0, "wheel down moves the tooltip up");
+                tt.wheel(1, true);
+                check(tt.dx() == 12, "Shift + wheel moves it sideways");
+                tt.subject("Sword#12");
+                check(tt.dy() == -24, "the same item keeps its scroll");
+                tt.subject("Bow#3");
+                check(tt.dy() == 0 && tt.dx() == 0, "another item starts over");
+                check(tt.place(100, 60, 240) == 100, "an untouched tooltip stays where vanilla put it");
+                check(tt.place(-200, 400, 240) == 6, "a tooltip taller than the screen starts at its first line");
+                for (int i = 0; i < 100; i++) {
+                        tt.wheel(-1, false);
+                }
+                check(tt.place(100, 60, 240) == 12 - 60, "it can't be scrolled wholly off the top");
+                tt.wheel(1, false);
+                check(tt.place(100, 60, 240) == 12 - 60 + 12, "and comes straight back (no dead scrolling)");
+
+                // ---- saturation
+                net.plebmc.client.mods.ExtraMods.Saturation sat = r.saturation;
+                sat.setEnabled(true);
+                check(sat.layout(v, M) == null && sat.preview(v, M) != null, "saturation hidden when unknown, previews in the editor");
+                v.saturation = 5.25f;
+                check(sat.layout(v, M).texts.get(0).text.equals("Saturation: 5.3"), "saturation text: " + sat.layout(v, M).texts.get(0).text);
+                sat.setting("decimals").set(0);
+                sat.setting("labels").set(0);
+                check(sat.layout(v, M).texts.get(0).text.equals("5"), "saturation as a bare whole number");
+                sat.setting("text").set(0);
+                check(sat.layout(v, M) == null && sat.preview(v, M) == null && sat.outline(), "outline only: no HUD text at all");
+                check(net.plebmc.client.mods.ExtraMods.Saturation.iconFill(5f, 0) == 1f
+                                && net.plebmc.client.mods.ExtraMods.Saturation.iconFill(5f, 2) == 0.5f
+                                && net.plebmc.client.mods.ExtraMods.Saturation.iconFill(5f, 3) == 0f, "5 saturation outlines two and a half icons");
+                sat.setEnabled(false);
+                check(!sat.outline(), "no outline while the mod is off");
+
+                // ---- particles
+                net.plebmc.client.mods.ExtraMods.Particles pa = r.particles;
+                int crit = net.plebmc.client.mods.ExtraMods.Particles.CRIT, sharp = net.plebmc.client.mods.ExtraMods.Particles.CRIT_MAGIC;
+                pa.setting("amount").set(0);
+                check(pa.count(1, 0.5f) == 1, "particles untouched while the mod is off");
+                pa.setEnabled(true);
+                check(pa.count(1, 0f) == 0 && pa.count(crit, 0f) == 0, "None draws no particles");
+                pa.setting("amount").set(2); // 50%
+                check(pa.count(1, 0.49f) == 1 && pa.count(1, 0.5f) == 0, "50% keeps about half");
+                pa.setting("amount").set(5); // 200%
+                pa.setting("crit").set(6); // 300%
+                check(pa.count(1, 0.9f) == 2 && pa.count(crit, 0.9f) == 6 && pa.count(sharp, 0.9f) == 2, "200% of everything, critical hits three times that");
+                pa.setting("sharpness").set(0);
+                check(pa.count(sharp, 0f) == 0, "sharpness particles off");
+                check(!pa.alwaysSharpness() && !pa.onlyOwn(), "always sharpness and only-my-hits are off by default");
+                pa.setting("own").set(1);
+                check(pa.onlyOwn(), "only my hits");
+                check(pa.setting("amount").isSlider(), "amounts are sliders");
+
+                // ---- view model
+                net.plebmc.client.mods.ExtraMods.ViewModel vm = r.viewModel;
+                check(vm.neutral() && !vm.leftHand() && vm.scale() == 1f, "view model off changes nothing");
+                vm.setEnabled(true);
+                check(vm.neutral(), "on with default options still changes nothing");
+                vm.setting("left").set(1);
+                vm.setting("x").set(14);
+                vm.setting("size").set(0);
+                vm.setting("swing").set(2);
+                check(vm.leftHand() && Math.abs(vm.offset()[0] - 0.2f) < 1e-5 && vm.offset()[1] == 0f && vm.scale() == 0.5f
+                                && vm.swing() == 0f && !vm.neutral(), "left hand, moved out, half size, no swing");
+                check("+0.20".equals(vm.setting("x").label()) && "0".equals(vm.setting("y").label()), "offset labels: " + vm.setting("x").label());
+
+                // ---- item physics
+                net.plebmc.client.mods.ExtraMods.ItemPhysics ip = r.itemPhysics;
+                check(ip.pitch(true, 55f, 7) == 90f, "an item on the ground lies flat");
+                check(ip.pitch(false, 10f, 0) == 160f && ip.pitch(false, 10f, 100) != 160f, "in the air it turns, each item on its own");
+
+                // ---- freelook
+                net.plebmc.client.mods.ExtraMods.Freelook fl = r.freelook;
+                check(!fl.update(true, true, 10f, 5f), "freelook does nothing while the mod is off");
+                fl.setEnabled(true);
+                check(fl.update(true, true, 10f, 5f) && fl.yaw() == 10f && fl.pitch() == 5f, "holding the key starts from where you face");
+                fl.turn(30f, 20f);
+                check(fl.yaw() == 40f && fl.pitch() == -15f, "the mouse turns the camera (up is up)");
+                fl.turn(0f, 500f);
+                check(fl.pitch() == -90f, "pitch stops straight up");
+                check(!fl.update(false, false, 10f, 5f), "letting go stops");
+                fl.setting("mode").set(1);
+                check(fl.update(true, true, 0f, 0f) && fl.update(false, false, 0f, 0f), "toggle mode: one press keeps looking");
+                check(!fl.update(true, true, 0f, 0f), "a second press stops");
+                fl.setting("bind").set(0);
+                check(!fl.update(true, true, 0f, 0f), "no key bound: never looks");
+
+                // ---- reach display
+                net.plebmc.client.mods.ExtraMods.ReachDisplay rd = r.reach;
+                rd.setEnabled(true);
+                check(rd.layout(v, M).texts.get(0).text.equals("Reach: -"), "no hit yet");
+                long now = System.currentTimeMillis();
+                rd.record(2.8749, now);
+                check(rd.layout(v, M).texts.get(0).text.equals("Reach: 2.87 blocks"), "reach of the last hit: " + rd.layout(v, M).texts.get(0).text);
+                check(rd.shown(now + 6000) < 0, "it fades after the chosen time");
+                rd.setting("keep").set(2);
+                check(rd.shown(now + 600_000) > 0, "or stays");
+                rd.setting("decimals").set(2);
+                rd.setting("unit").setText("");
+                check(rd.layout(v, M).texts.get(0).text.equals("Reach: 2.875"), "three decimals, no unit");
+                check("3.00".equals(net.plebmc.client.mods.ExtraMods.ReachDisplay.number(2.999, 2)), "rounding carries");
+                rd.reset();
+                rd.setting("idle").set(1);
+                check(rd.layout(v, M) == null && rd.preview(v, M) != null, "hidden until you hit something");
+
+                // ---- where the new mods live
+                check(r.byId("esc-close") == r.escClose && r.escClose.isEnabled(), "Esc Closes Menus is listed and on (browser build)");
+                check(r.centeredInventory.isEnabled() && !r.freelook.isBlockedByServer(), "centered inventory on by default");
+                check(Mod.HUD.equals(r.saturation.category()) && Mod.HUD.equals(r.reach.category())
+                                && Mod.VISUAL.equals(r.particles.category()) && Mod.GAMEPLAY.equals(r.freelook.category()), "categories");
         }
 
         public static void main(String[] args) {
@@ -220,6 +428,97 @@ public class ClientModsTest {
                 reg.speed.sample(0, 64, 0, 1000);
                 check(Math.abs(reg.speed.sample(2, 64, 0, 1500) - 4.0) < 1e-6, "speed in blocks per second");
                 check(reg.byId("crosshair") != null && reg.byId("scoreboard") != null && reg.byId("hurt-cam") != null, "visual mods registered");
+                // ---- speed follows every game tick (20 a second), not a quarter-second window
+                reg.speed.sample(0, 64, 0, 0, 100);
+                check(Math.abs(reg.speed.sample(0.28, 64, 0, 50, 101) - 5.6) < 1e-6, "speed is the last tick's move");
+                check(Math.abs(reg.speed.sample(0.28, 64, 0, 60, 101) - 5.6) < 1e-6, "speed is steady within a tick");
+                check(reg.speed.sample(0.28, 64, 0, 100, 102) == 0.0, "speed drops to zero the tick you stop");
+                check(Math.abs(reg.speed.sample(0.5, 64, 0, 200, 104) - 2.2) < 1e-6, "skipped ticks are averaged");
+
+                // ---- the server's timer is a HUD mod now: off switch, position, look
+                net.plebmc.client.mods.MoreMods.ServerTimer timer = reg.serverTimer;
+                check(timer.hasHud() && timer.isEnabled() && timer.centerAnchored() && "stopwatch".equals(timer.id()), "playtime counter is a movable HUD mod");
+                check(timer.layout(v, M) == null, "no timer from the server: nothing drawn");
+                check(timer.preview(v, M) != null && timer.preview(v, M).texts.get(0).text.equals("12:34.32"), "timer preview for the HUD editor");
+                timer.setting("hundredths").set(0);
+                check(timer.text(754320).equals("12:34"), "timer without hundredths");
+                timer.resetSettings();
+                Apollo.preview("{\"@type\":\"type.googleapis.com/lunarclient.apollo.stopwatch.v1.StartStopwatchMessage\"}");
+                check(timer.layout(v, M) != null, "a running server timer is drawn");
+                timer.setEnabled(false);
+                check(!timer.isActive(), "the timer can be turned off");
+                timer.setEnabled(true);
+                Apollo.preview("{\"@type\":\"type.googleapis.com/lunarclient.apollo.stopwatch.v1.ResetStopwatchMessage\"}");
+
+                // ---- password hider
+                check(Passwords.mask("/login hunter2").equals("/login *******"), "login password is starred");
+                check(Passwords.mask("/l hunter2").equals("/l *******") && Passwords.mask("/LOGIN Hunter2").equals("/LOGIN *******"), "/l and upper case too");
+                check(Passwords.mask("/register abc abc").equals("/register *** ***") && Passwords.mask("/reg abc abc").equals("/reg *** ***"), "register passwords are starred");
+                check(Passwords.mask("/login").equals("/login") && Passwords.mask("/login ").equals("/login "), "nothing to hide yet");
+                check(Passwords.mask("/loginx secret").equals("/loginx secret") && Passwords.mask("/msg Bob /login x").equals("/msg Bob /login x")
+                                && Passwords.mask("hello /login x").equals("hello /login x") && Passwords.mask("/list all").equals("/list all"), "other text is left alone");
+                check(Passwords.mask("/login a b").length() == "/login a b".length(), "length is kept (the cursor stays put)");
+                check(Passwords.isSecret("/l pw") && !Passwords.isSecret("/l") && !Passwords.isSecret("/l  ") && !Passwords.isSecret("/help pw"), "what counts as a secret");
+                check(reg.passwordHider.isEnabled() && reg.passwordHider.skipHistory(), "password hider is on by default");
+
+                // ---- password manager
+                Passwords.forgetAll();
+                check(Passwords.complete("/login", "play.plebmc.top") == null, "nothing saved: nothing to fill in");
+                check(!Passwords.sent("hello", "play.plebmc.top", 1000) && !Passwords.sent("/login", "play.plebmc.top", 1000), "no offer for other messages");
+                check(Passwords.sent("/login hunter2", "Play.PlebMc.top", 1000) && "play.plebmc.top".equals(Passwords.pendingServer(2000)), "offers to save after /login");
+                check(Passwords.saved("play.plebmc.top") == null, "not saved until you say so");
+                check("play.plebmc.top".equals(Passwords.savePending(3000)) && "hunter2".equals(Passwords.saved("PLAY.plebmc.top")), "saved per server");
+                check(!Passwords.sent("/login hunter2", "play.plebmc.top", 4000), "no offer for the password already saved");
+                check("/login hunter2".equals(Passwords.complete("/login", "play.plebmc.top")) && "/l hunter2".equals(Passwords.complete("/l ", "play.plebmc.top")),
+                                "Tab completes /login and /l");
+                check("/register hunter2 hunter2".equals(Passwords.complete("/register", "play.plebmc.top"))
+                                && "/reg hunter2 hunter2".equals(Passwords.complete("/reg", "play.plebmc.top")), "Tab completes /register and /reg");
+                check(Passwords.complete("/login hun", "play.plebmc.top") == null && Passwords.complete("/log", "play.plebmc.top") == null
+                                && Passwords.complete("/login", "other.server") == null, "only the bare command on the right server");
+                check(Passwords.sent("/register newpass newpass", "other.server", 5000) && Passwords.pendingServer(5000 + 121000) == null, "an unanswered offer runs out");
+                check(!Passwords.sent("/register one two", "other.server", 5000), "mismatched register passwords aren't offered");
+                MapStore pws = new MapStore();
+                Passwords.save(pws);
+                check(!pws.get(Passwords.STORE_KEY).contains("hunter2"), "not stored as readable text");
+                Passwords.forgetAll();
+                Passwords.load(pws);
+                check("hunter2".equals(Passwords.saved("play.plebmc.top")) && Passwords.count() == 1, "passwords survive a restart");
+                check(Passwords.forget("play.plebmc.top") && Passwords.saved("play.plebmc.top") == null, "forget");
+                MapStore exp = new MapStore();
+                reg.save(exp);
+                exp.set(Passwords.STORE_KEY, "{\"a\":\"b\"}");
+                check(!net.plebmc.client.mods.SettingsTransfer.export(exp).contains(Passwords.STORE_KEY), "passwords are never in a settings export");
+
+                // ---- ping equalizer
+                net.plebmc.client.mods.MoreMods.PingEqualizer eq = reg.pingEqualizer;
+                check(!eq.isEnabled() && eq.delayEachWay() == 0, "ping equalizer is off by default and adds nothing");
+                eq.setEnabled(true);
+                eq.setting("target").set(2); // 100 ms
+                // a server whose reported ping follows the real one slowly (like the tab list)
+                double real = 30, shown = 30;
+                long t = 100000;
+                for (int i = 0; i < 240; i++) {
+                        eq.update((int) Math.round(shown), t);
+                        shown += (real + eq.addedMs() - shown) * 0.12;
+                        t += 1000;
+                }
+                check(Math.abs(shown - 100) <= 3 && Math.abs(eq.addedMs() - 70) <= 3, "30 ms is brought up to 100: " + shown + " / " + eq.addedMs());
+                check(eq.delayEachWay() * 2 >= eq.addedMs() - 1 && eq.delayEachWay() * 2 <= eq.addedMs() + 1, "half the delay each way");
+                real = 180;
+                for (int i = 0; i < 240; i++) {
+                        eq.update((int) Math.round(shown), t);
+                        shown += (real + eq.addedMs() - shown) * 0.12;
+                        t += 1000;
+                }
+                check(eq.addedMs() == 0, "a ping above the target is never lowered or raised: " + eq.addedMs());
+                eq.reset();
+                eq.update(0, t);
+                check(eq.addedMs() == 0, "a ping of 0 right after joining is not trusted");
+                eq.update(-1, t + 60000);
+                check(eq.addedMs() == 0, "unknown ping: no delay");
+                eq.setEnabled(false);
+                eq.update(20, t + 120000);
+                check(eq.delayEachWay() == 0, "off: no delay");
                 reg.coordinates.resetSettings();
                 check(Mods.Coordinates.facing(0).startsWith("South") && Mods.Coordinates.facing(90).startsWith("West")
                                 && Mods.Coordinates.facing(-90).startsWith("East") && Mods.Coordinates.facing(44).startsWith("South"),
@@ -265,9 +564,26 @@ public class ClientModsTest {
                                 "PlebNite category holds the PlebNite mods");
                 check(reg.storm.layout(v, M) == null && reg.storm.preview(v, M) != null, "storm hidden without a border");
                 v.storm = new Storm(0, 0, 200, 100, 65_000, 42.7);
+                check(reg.storm.layout(v, M) == null && reg.storm.preview(v, M) != null,
+                                "storm tracker hides outside a match (and still previews in the HUD editor)");
+                reg.storm.setting("match").set(0);
+                check(reg.storm.layout(v, M) != null, "with 'Only in a match' off it shows on any border");
+                reg.storm.setting("match").set(1);
+                v.match = true;
                 HudBox sb = reg.storm.layout(v, M);
                 check(sb.texts.get(0).text.equals("Storm 42m away") && sb.texts.get(1).text.equals("Closing  1:05"),
                                 "storm distance and closing timer: " + sb.texts.get(0).text);
+                // the storm closes from 200 wide to 100 wide: its edge moves in 50, the player is 42 from it now
+                check(Math.abs(Mods.StormTracker.nextEdge(v.storm) - (-7.3)) < 0.01 && sb.texts.get(2).text.equals("Next zone 8m"),
+                                "next zone distance: " + sb.texts.get(2).text);
+                v.storm = new Storm(0, 0, 200, 100, 65_000, 80);
+                check(reg.storm.layout(v, M).texts.get(2).text.equals("In the next zone"), "already inside the next zone");
+                reg.storm.setting("compact").set(1);
+                reg.storm.setting("label").setText("Zone ");
+                sb = reg.storm.layout(v, M);
+                check(sb.texts.size() == 1 && sb.texts.get(0).text.startsWith("Zone 80m away") && sb.texts.get(0).text.contains("Closing  1:05")
+                                && sb.texts.get(0).text.contains("In the next zone"), "one-line storm with a custom label: " + sb.texts.get(0).text);
+                reg.storm.resetSettings();
                 v.storm = new Storm(0, 0, 200, 200, 0, -7.2);
                 sb = reg.storm.layout(v, M);
                 check(sb.texts.get(0).text.startsWith("IN THE STORM  8m") && sb.texts.get(0).argb == 0xFFFF5555
@@ -282,6 +598,20 @@ public class ClientModsTest {
                         centerSquare |= r.argb == 0xFFFFFFFF && r.w == 5 && r.h == 1 && Math.abs(r.x + 2 - Mods.Compass.WIDTH / 2) <= 1;
                 }
                 check(centerSquare, "compass safe-zone square straight ahead");
+                v.match = false;
+                cb = reg.compass.layout(v, M);
+                centerSquare = false;
+                for (HudBox.Rect r : cb.rects) {
+                        centerSquare |= r.argb == 0xFFFFFFFF && r.w == 5 && r.h == 1;
+                }
+                check(!centerSquare, "compass hides the safe-zone square outside a match");
+                reg.compass.setting("safezone_match").set(0);
+                centerSquare = false;
+                for (HudBox.Rect r : reg.compass.layout(v, M).rects) {
+                        centerSquare |= r.argb == 0xFFFFFFFF && r.w == 5 && r.h == 1;
+                }
+                check(centerSquare, "compass shows it everywhere with the match-only switch off");
+                reg.compass.resetSettings();
                 v.storm = null;
 
                 check(reg.squad.layout(v, M) == null && reg.squad.preview(v, M) != null, "squad hidden without a team");
@@ -459,6 +789,8 @@ public class ClientModsTest {
                 check("You died at X -13, Y 64, Z 7 in the Nether".equals(rx.deathCoords.message(-12.5, 64.9, 7.2, -1)), "death message");
                 rx.deathCoords.dimension.set(0);
                 check("You died at X 0, Y 1, Z 2".equals(rx.deathCoords.message(0.1, 1.5, 2.9, 0)), "death message without dimension");
+
+                newBatch(v);
 
                 System.out.println("ClientModsTest: " + checks + " checks, failures=" + failures);
                 System.exit(failures > 0 ? 1 : 0);

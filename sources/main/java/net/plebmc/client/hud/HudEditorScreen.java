@@ -12,8 +12,11 @@ import net.plebmc.client.mods.Mod;
  * (it snaps to edges, the center and other elements), drag its corner or
  * scroll over it to resize, and pick colors and backgrounds in the side
  * panel. Elements always stay fully on screen, and an element dropped on
- * top of another is moved to the nearest free spot. Positions are stored
- * as fractions of the screen, so a layout survives resizes and GUI scales.
+ * top of another is moved to the nearest free spot. Holding Shift while
+ * dragging (or turning Snapping off in the panel) places an element
+ * exactly where the mouse puts it: no snapping, and it may overlap.
+ * Positions are stored as fractions of the screen, so a layout survives
+ * resizes and GUI scales.
  */
 public final class HudEditorScreen extends PlebScreen {
 
@@ -33,6 +36,11 @@ public final class HudEditorScreen extends PlebScreen {
 	private String notice;
 	private long noticeAt;
 	private long resetAllArmedAt;
+
+	/** True while elements go exactly where they're dragged: Shift held, or Snapping switched off. */
+	private static boolean free() {
+		return GuiScreen.isShiftKeyDown() || !net.plebmc.client.mods.ClientPrefs.get().hudSnap;
+	}
 
 	public HudEditorScreen(GuiScreen parent) {
 		this(parent, null);
@@ -154,15 +162,31 @@ public final class HudEditorScreen extends PlebScreen {
 		close.icon("close").style(Style.GHOST).tip("Done (Esc)");
 		y += 24;
 
+		listRows.clear();
 		if (selected == null) {
+			// the list scrolls: there are more elements than fit on a small screen
+			int listTop = y, listH = Math.max(15, bottom - 62 - listTop);
+			int[] clip = { x + 2, listTop, w - 4, listH };
 			for (Mod m : hudMods()) {
 				final Mod mm = m;
 				ElementRow row = new ElementRow(mm);
-				row.at(x + 4, y, w - 8, 14);
+				row.at(x + 4, y, w - 12, 14);
+				row.baseY = y;
+				row.clip = clip;
 				widgets.add(row);
+				listRows.add(row);
 				y += 15;
 			}
-			listEnd = y;
+			listScroll.set(listTop, listH, y - listTop);
+			listEnd = Math.min(y, listTop + listH);
+			Toggle snap = toggle("Snapping", null, x + 4, bottom - 58, w - 8, 16,
+					() -> net.plebmc.client.mods.ClientPrefs.get().hudSnap, () -> {
+						net.plebmc.client.mods.ClientPrefs p = net.plebmc.client.mods.ClientPrefs.get();
+						p.hudSnap = !p.hudSnap;
+						PlebClient.saveSettings();
+					});
+			snap.tip("Elements snap to edges, the center and each other, and move apart when they overlap. "
+					+ "Off, or with Shift held while dragging, they go exactly where you put them.");
 			Button resetAll = button("Reset all", x + 4, bottom - 38, w - 8, 15, () -> {
 				long now = System.currentTimeMillis();
 				if (now - resetAllArmedAt > 3000) {
@@ -237,6 +261,8 @@ public final class HudEditorScreen extends PlebScreen {
 	}
 
 	private int listEnd;
+	private final Scroll listScroll = new Scroll();
+	private final List<ElementRow> listRows = new ArrayList<>();
 
 	private void resolveOverlapFromDefault(Mod m) {
 		dragFromX = m.fx();
@@ -247,6 +273,7 @@ public final class HudEditorScreen extends PlebScreen {
 	/** A row in the element list: eye (show/hide) and name; click selects. */
 	private final class ElementRow extends W {
 		final Mod m;
+		int baseY;
 
 		ElementRow(Mod m) {
 			this.m = m;
@@ -309,7 +336,7 @@ public final class HudEditorScreen extends PlebScreen {
 			}
 			HudBox box = m.preview(PlebClient.view(), PlebClient.MEASURE);
 			boolean sel = m == selected;
-			boolean bad = m.isBlockedByServer() || (m == dragging && overlapping(m, r) != null);
+			boolean bad = m.isBlockedByServer() || (m == dragging && !free() && overlapping(m, r) != null);
 			int outline = bad ? Ui.BAD : sel ? acc : m == hover ? 0xC0FFFFFF : 0x50FFFFFF;
 			PlebClient.drawMod(m, box, this.width, this.height, outline);
 			if (sel) {
@@ -341,12 +368,19 @@ public final class HudEditorScreen extends PlebScreen {
 		// the panel
 		int x = px(), w = PANEL_W, h = this.height - 12;
 		Ui.window(x, 6, w, h);
+		int off = listScroll.y();
+		for (ElementRow row : listRows) {
+			row.y = row.baseY - off;
+		}
+		if (selected == null) {
+			listScroll.drawBar(x + w - 6);
+		}
 		Ui.icon("hud", x + 6, 13, 1, acc);
 		Ui.text(selected == null ? "HUD Editor" : Ui.fit(selected.name(), w - 56), x + 19, 14, Ui.TEXT);
 		if (selected == null) {
-			String[] help = { "Drag to move", "Corner or wheel: size", "Arrows nudge" };
-			int hy = this.height - 46 - help.length * 10;
-			if (hy >= listEnd + 4) {
+			String[] help = { "Drag to move", "Shift + drag: no snapping", "Corner or wheel: size", "Arrows nudge" };
+			int hy = this.height - 66 - help.length * 10;
+			if (hy >= listEnd + 4 && listScroll.max() <= 0) {
 				for (int i = 0; i < help.length; i++) {
 					Ui.text(help[i], x + 6, hy + i * 10, Ui.FAINT);
 				}
@@ -359,7 +393,7 @@ public final class HudEditorScreen extends PlebScreen {
 			Ui.text(Ui.fit(notice, nw - 10), nx + 6, this.height - 20, Ui.TEXT);
 		}
 		if (hover != null && dragging == null && !overPanel(mx, my)) {
-			tooltip(hover.name() + (hover.isBlockedByServer() ? " (blocked by this server)" : "") + ": drag to move, scroll to resize");
+			tooltip(hover.name() + (hover.isBlockedByServer() ? " (blocked by this server)" : "") + ": drag to move (Shift: no snapping), scroll to resize");
 		}
 	}
 
@@ -408,6 +442,10 @@ public final class HudEditorScreen extends PlebScreen {
 			return;
 		}
 		int x = mx - grabDX, y = my - grabDY;
+		if (free()) {
+			moveTo(dragging, x, y, r[2], r[3]);
+			return;
+		}
 		// snap: screen edges and center, then other elements' edges
 		int cx = this.width / 2;
 		if (Math.abs(x + r[2] / 2 - cx) <= SNAP) {
@@ -485,8 +523,11 @@ public final class HudEditorScreen extends PlebScreen {
 		if (dragging != null) {
 			Mod m = dragging;
 			dragging = null;
+			boolean moved = !resizing;
 			resizing = false;
-			resolveOverlap(m);
+			if (!(moved && free())) {
+				resolveOverlap(m); // a free drop stays where it was put, on top of another element or not
+			}
 			PlebClient.saveSettings();
 		}
 		super.mouseReleased(mx, my, button);
@@ -494,6 +535,12 @@ public final class HudEditorScreen extends PlebScreen {
 
 	@Override
 	protected void scrolled(int mx, int my, int dir) {
+		if (overPanel(mx, my)) {
+			if (selected == null) {
+				listScroll.wheel(dir);
+			}
+			return;
+		}
 		Mod m = elementAt(mx, my);
 		if (m == null || m.setting("scale") == null) {
 			return;
@@ -507,7 +554,9 @@ public final class HudEditorScreen extends PlebScreen {
 			if (r != null && nr != null) {
 				moveTo(m, r[0], r[1], nr[2], nr[3]);
 			}
-			resolveOverlapFromDefault(m);
+			if (!free()) {
+				resolveOverlapFromDefault(m);
+			}
 			selected = m;
 			rebuild();
 			PlebClient.saveSettings();
