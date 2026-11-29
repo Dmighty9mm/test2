@@ -349,6 +349,7 @@ public final class PlebClient {
 		}
 		brandPlayer = mc.thePlayer; // the brand that follows a join is for this player
 		localPing = null;
+		mods.reach.reset();
 		mods.pingEqualizer.reset();
 		PluginChannels.reset();
 		PluginChannels.attach(new PluginChannels.Sender() {
@@ -445,6 +446,9 @@ public final class PlebClient {
 		}
 		if (key == mc.gameSettings.keyBindSprint.getKeyCode()) {
 			mods.toggleSprint.onSprintKey();
+		}
+		if (key == 0) {
+			return false; // an unset hotkey matches nothing
 		}
 		if (key == mods.squadPing.keyCode() && mc.gameSettings.keyBindSneak.isKeyDown()) {
 			squadPing();

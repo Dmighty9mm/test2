@@ -60,6 +60,15 @@ public final class ModRegistry {
         public final MoreMods.PingEqualizer pingEqualizer = add(new MoreMods.PingEqualizer());
         public final MoreMods.PasswordHider passwordHider = add(new MoreMods.PasswordHider());
         public final MoreMods.PasswordManager passwordManager = add(new MoreMods.PasswordManager());
+        public final ExtraMods.TooltipScroll tooltipScroll = add(new ExtraMods.TooltipScroll());
+        public final ExtraMods.Saturation saturation = add(new ExtraMods.Saturation());
+        public final ExtraMods.EscClose escClose = addIf(ClientInfo.WEB, new ExtraMods.EscClose());
+        public final ExtraMods.Particles particles = add(new ExtraMods.Particles());
+        public final ExtraMods.ViewModel viewModel = add(new ExtraMods.ViewModel());
+        public final ExtraMods.ItemPhysics itemPhysics = add(new ExtraMods.ItemPhysics());
+        public final ExtraMods.CenteredInventory centeredInventory = add(new ExtraMods.CenteredInventory());
+        public final ExtraMods.Freelook freelook = add(new ExtraMods.Freelook());
+        public final ExtraMods.ReachDisplay reach = add(new ExtraMods.ReachDisplay());
 
         private <T extends Mod> T add(T m) {
                 mods.add(m);
@@ -67,7 +76,16 @@ public final class ModRegistry {
                 return m;
         }
 
-        public List<Mod> all() {
+        /** A mod that only some builds have: always made (so code can read it), listed only where it works. */
+        private <T extends Mod> T addIf(boolean here, T m) {
+                if (here) {
+                        return add(m);
+                }
+                m.setEnabled(false);
+                return m;
+        }
+
+                public List<Mod> all() {
                 return Collections.unmodifiableList(mods);
         }
 
@@ -105,6 +123,14 @@ public final class ModRegistry {
                                 Map<?, ?> o = (Map<?, ?>) s.get("opts");
                                 for (Mod.Setting st : m.settings()) {
                                         if (!o.containsKey(st.key)) {
+                                                if (st.isKey() && st.legacy() != null && o.containsKey(st.legacy())) {
+                                                        // a save from before keys were set by pressing them
+                                                        double old = ProtoValues.asNumber(o.get(st.legacy()), -1);
+                                                        int code = Double.isNaN(old) ? -1 : Mod.legacyKeyCode((int) old);
+                                                        if (code > 0) {
+                                                                st.set(code);
+                                                        }
+                                                }
                                                 continue; // not in this save (or import): keep what it is
                                         }
                                         if (st.isText()) {

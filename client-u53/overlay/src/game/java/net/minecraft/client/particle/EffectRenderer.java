@@ -145,6 +145,9 @@ public class EffectRenderer {
 	}
 
 	public void emitParticleAtEntity(Entity entityIn, EnumParticleTypes particleTypes) {
+		if (net.plebmc.client.hud.PlebTweaks.skipHitParticles(entityIn, particleTypes)) {
+			return; // PlebClient: Particles mod, "Only my hits"
+		}
 		this.particleEmitters.add(new EntityParticleEmitter(this.worldObj, entityIn, particleTypes));
 	}
 
@@ -167,6 +170,9 @@ public class EffectRenderer {
 	}
 
 	public void addEffect(EntityFX effect) {
+		if (net.plebmc.client.hud.PlebTweaks.noParticles()) {
+			return; // PlebClient: Particles mod set to None
+		}
 		int i = effect.getFXLayer();
 		int j = effect.getAlpha() != 1.0F ? 0 : 1;
 		int cap = net.plebmc.client.hud.PlebPerf.particleCap();
@@ -498,4 +504,4 @@ public class EffectRenderer {
 
 		return "" + i;
 	}
-}
+}

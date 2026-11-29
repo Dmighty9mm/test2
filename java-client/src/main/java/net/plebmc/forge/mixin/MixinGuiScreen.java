@@ -45,4 +45,21 @@ public abstract class MixinGuiScreen {
 			net.plebmc.client.hud.PlebMenu.pauseBrand(g.width, g.height);
 		}
 	}
+
+	/** Scrollable Tooltips: the tooltip moves by what the player scrolled. (Forge's own overload, so no remap.) */
+	@org.spongepowered.asm.mixin.Unique
+	private boolean plebmc$tooltipMoved;
+
+	@Inject(method = "drawHoveringText(Ljava/util/List;IILnet/minecraft/client/gui/FontRenderer;)V", at = @At("HEAD"), remap = false)
+	private void plebmc$tooltipBegin(java.util.List<String> lines, int x, int y, net.minecraft.client.gui.FontRenderer font,
+			CallbackInfo ci) {
+		plebmc$tooltipMoved = net.plebmc.client.hud.PlebTweaks.tooltipBegin(lines, y, ((GuiScreen) (Object) this).height);
+	}
+
+	@Inject(method = "drawHoveringText(Ljava/util/List;IILnet/minecraft/client/gui/FontRenderer;)V", at = @At("RETURN"), remap = false)
+	private void plebmc$tooltipEnd(java.util.List<String> lines, int x, int y, net.minecraft.client.gui.FontRenderer font,
+			CallbackInfo ci) {
+		net.plebmc.client.hud.PlebTweaks.tooltipEnd(plebmc$tooltipMoved);
+		plebmc$tooltipMoved = false;
+	}
 }

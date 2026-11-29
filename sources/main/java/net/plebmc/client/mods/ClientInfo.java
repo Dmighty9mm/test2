@@ -10,6 +10,9 @@ public final class ClientInfo {
         /** The version of this build. Raise it for each release and set "latest" on the panel to match. */
         public static final String VERSION = net.plebmc.client.cosmetics.UpdateCheck.VERSION;
 
+        /** True on the browser and Windows builds (Eaglercraft), false on Forge. */
+        public static final boolean WEB = true;
+
         private ClientInfo() {
         }
 }

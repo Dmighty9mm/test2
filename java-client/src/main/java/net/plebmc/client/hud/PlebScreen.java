@@ -70,6 +70,10 @@ public abstract class PlebScreen extends GuiScreen {
 
 		abstract void draw(int mx, int my);
 
+		/** Called instead of draw while the widget is scrolled out of view. */
+		void offscreen() {
+		}
+
 		void click(int mx, int my, int button) {
 		}
 
@@ -486,6 +490,12 @@ public abstract class PlebScreen extends GuiScreen {
 			if (fields.size() == keepFocus) {
 				f.setFocused(true);
 			}
+			if (fields.size() < keepCursor.size()) {
+				// and so do the cursor and the selection (Ctrl+A, Shift+arrows)
+				int[] c = keepCursor.get(fields.size());
+				f.setCursorPosition(c[0]);
+				f.setSelectionPos(c[1]);
+			}
 		}
 		f.setEnableBackgroundDrawing(false);
 		fields.add(f);
@@ -509,22 +519,27 @@ public abstract class PlebScreen extends GuiScreen {
 	}
 
 	private List<String> keepText = new ArrayList<>();
+	private List<int[]> keepCursor = new ArrayList<>();
 	private int keepFocus = -1;
 
 	protected void rebuild() {
 		List<String> keep = new ArrayList<>();
+		List<int[]> cursors = new ArrayList<>();
 		keepFocus = -1;
 		for (GuiTextField f : fields) {
 			if (f.isFocused()) {
 				keepFocus = keep.size();
 			}
 			keep.add(f.getText());
+			cursors.add(new int[] { f.getCursorPosition(), f.getSelectionEnd() });
 		}
 		keepText = keep;
+		keepCursor = cursors;
 		widgets.clear();
 		fields.clear();
 		build();
 		keepText = new ArrayList<>();
+		keepCursor = new ArrayList<>();
 		keepFocus = -1;
 	}
 
@@ -570,6 +585,7 @@ public abstract class PlebScreen extends GuiScreen {
 			w.hover = ease(w.hover, w == top && w.enabled ? 1f : 0f, 16f);
 			if (w.clip != null) {
 				if (w.y + w.h <= w.clip[1] || w.y >= w.clip[1] + w.clip[3]) {
+					w.offscreen();
 					continue; // scrolled out of view
 				}
 				Ui.clip(w.clip[0], w.clip[1], w.clip[2], w.clip[3], this.width, this.height);

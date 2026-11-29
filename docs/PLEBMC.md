@@ -135,7 +135,7 @@ screen; nothing is crammed into one giant menu.
 
 | Screen | What it does |
 |---|---|
-| **Mods** | Every mod as a card showing on, off, or locked (blocked by the server). Click to toggle, right-click or the gear for its settings page (every option, reset, "Move on HUD"). Categories on the left (All, PlebNite, HUD, Gameplay, Visual, Performance) with on/total counts, and a search box (start typing anywhere). |
+| **Mods** | Every mod as a card showing on, off, or locked (blocked by the server). Click to toggle, right-click or the gear for its settings page (every option, reset, "Move on HUD"). Categories on the left (All, PlebNite, HUD, Gameplay, Visual, Performance) with on/total counts, and a search box (start typing anywhere; Ctrl+A, Ctrl+C, Ctrl+V and Ctrl+X work without clicking it first). Hotkeys on a settings page are set by clicking the key and pressing the new one (right-click for none, Esc to cancel). |
 | **Shop** | Cosmetics only. Collection tabs (PlebMc, Partners, or what the server sends), Hats and Cloaks tabs, an Owned tab, item cards with 3D hat thumbnails or the cloak's own art, price and Owned / Equipped / Exclusive badges, pages, and your player on the left (drag or arrow keys to spin; offline it wears your own skin). Picking a card tries it on (only you see it). Buy, Equip and Unequip go to the server. |
 | **Quests** | All / General / PlebNite with done/total counts and a dot for new quests. Daily and Weekly sections with reset timers, progress bars, rewards, compact "claimed" rows for finished quests, and the daily login row with streak pips. |
 | **HUD** | The HUD editor (see below). |
@@ -145,7 +145,9 @@ screen; nothing is crammed into one giant menu.
 
 **HUD editor.** Drag an element to move it: it snaps to the screen edges, the center line and
 other elements, always stays on screen, and if you drop it on another element it moves to the
-nearest free spot. Drag the corner handle or scroll to resize (50% to 200%); arrow keys nudge
+nearest free spot. **Hold Shift while dragging** to place it freely (no snapping, and it may
+overlap other elements), or turn **Snapping** off in the side panel to always drag that way.
+Drag the corner handle or scroll to resize (50% to 200%); arrow keys nudge
 by a pixel. The side panel lists every element with a show/hide eye, its size, text color
 (including Accent and Chroma), background, "Reset position" and "Reset look". "Reset all"
 (click twice) puts everything back. Positions are saved as screen fractions, so they survive
@@ -166,7 +168,7 @@ storage, `config/plebmc/` on Forge).
 | FPS | `fps` | on | Frames per second |
 | CPS | `cps` | on | Clicks per second, left \| right |
 | Keystrokes | `keystrokes` | on | WASD, LMB/RMB with CPS, jump |
-| Coordinates | `coordinates` | on | XYZ and facing, one-line layout, custom labels |
+| Coordinates | `coordinates` | on | XYZ and facing, one-line layout, a custom label for X, Y, Z and Facing |
 | Armor | `armorstatus` | off | Worn armor and the held item as real item icons with enchant glint, a green-to-red durability bar and uses left; vertical or horizontal |
 | Potion effects | `potion-effects` | off | Name, level, time left |
 | Ping | `ping` | off | From the tab list latency |
@@ -194,6 +196,19 @@ storage, `config/plebmc/` on Forge).
 | Ping Equalizer | `ping-equalizer` | off | Holds every packet back a little, both ways, so your ping sits at the target you pick (50 to 300 ms). It can only add delay, never remove it. Servers can block it (`ping-equalizer.enabled=false`) |
 | Password Hider | `password-hider` | on | What you type after `/login`, `/l`, `/register` or `/reg` shows as stars in the chat box and stays out of the up-arrow history |
 | Password Manager | `password-manager` | on | Remembers one password per server (see below) |
+| Scrollable Tooltips | `scrollable-tooltips` | on | Scroll while hovering an item to move its tooltip up and down, so a tooltip taller than the screen can be read (Shift + scroll moves it sideways). It goes back when you hover something else |
+| Saturation | `saturation` | off | Your hidden saturation as a HUD number and as a yellow outline on the hunger icons (each can be turned off) |
+| Esc Closes Menus | `esc-close` | on | Browser client only: Esc closes the inventory, chests, chat and other menus, not only the \` key |
+| Particles | `particles` | off | Sliders (None to 500%) for all particles, critical-hit stars and sharpness sparks; "Always sharpness" shows the sparks on every hit; "Only my hits" hides other players' hit particles |
+| View Model | `view-model` | off | Left hand, sideways / height / distance offsets, size (50 to 150%) and swing strength for the item in your hand |
+| Item Physics | `item-physics` | off | Dropped items tumble while they fall and lie flat on the ground instead of bobbing and spinning |
+| Centered Inventory | `centered-inventory` | on | Potion effects no longer push the inventory to the right |
+| Freelook | `freelook` | off | Hold (or toggle) a key, Left Alt by default, to look around in third person without turning your character; optional inverted pitch |
+| Reach Display | `reach-display` | off | How far away your last hit landed, in blocks, for a few seconds after the hit |
+
+**Labels.** Every HUD mod that shows text has its label as a setting: the text can be changed
+(for example Coordinates has one each for X, Y, Z and Facing, FPS has its " FPS" suffix, Ping
+its unit) and a **Labels** switch on the same page hides them all, leaving only the values.
 
 The mods from Speed down to Death Coordinates came with PR #8. Every HUD mod's text color
 can also be the accent color or Chroma (a moving rainbow).
@@ -220,15 +235,20 @@ The PlebNite category in Mods holds everything made for PlebNite matches:
 
 | Mod | Id | Default | What it does |
 |---|---|---|---|
-| Compass | `compass` | on | Heading strip at the top with a pip for every teammate and waypoint, and a square pointing at the middle of the storm (red while you're outside it) |
-| Squad Ping | `squad-ping` | on | **Sneak + F** marks a spot for your squad (see below); the key can be changed in the mod's settings |
+| Compass | `compass` | on | Heading strip at the top with a pip for every teammate and waypoint, and a square pointing at the middle of the storm (red while you're outside it). **Safe zone only in a match** shows that square only during a PlebNite match |
+| Squad Ping | `squad-ping` | on | **Sneak + F** marks a spot for your squad (see below); click the key in the mod's settings and press another to change it |
 | Waypoints | `waypoints` | on | Your own waypoints: **B** (changeable) opens the list, "Add here" drops one where you stand. Kept per server and dimension, with a label, compass pip, block highlight and an optional sky beam |
 | Squad | `squad-hud` | on | Each teammate with their color, a health bar (gray when too far to know) and distance |
 | Supplies | `supplies` | off | Blocks, arrows, golden apples, pearls, potions and TNT in your inventory as icons with counts |
 | Low Health Warning | `low-health` | on | Red screen edges at 2 to 5 hearts, pulsing faster the lower you are |
-| Storm Tracker | `storm` | **off** | Distance to the storm edge (red "IN THE STORM" with the way back), closing/opening timer, optional safe-zone size. Read from the world border, hidden when there is none |
+| Storm Tracker | `storm` | **off** | Distance to the storm edge (red "IN THE STORM" with the way back), closing/opening timer, optional safe-zone size. Read from the world border, hidden when there is none. **Only in a match** (on by default) hides it outside a PlebNite match; also a next-zone line, a one-line layout and a custom label |
 
 **Storm Tracker is off by default** since PR #6; players turn it on in Mods > PlebNite.
+
+**What counts as a match.** The client has no "match started" message, so it treats you as in
+a match when the world has a border and any of these is true: the server's match timer
+(Apollo stopwatch) is running, you have a squad (Apollo team), or the border has moved since
+you joined that world. A lobby with a fixed border is therefore not a match.
 
 **Pings light up the block.** When you ping, the block you aimed at gets the same highlight a
 waypoint's block has, at once and for 8 seconds, without waiting for the server. Ping markers
@@ -710,6 +730,22 @@ Every hook calls `net.plebmc.client.hud.PlebClient` or `PlebEntities`:
 | `GuiMainMenu.drawScreen` | `PlebTheme.mainMenuTitle`, `splashTranslate` | PLEBCLIENT wordmark instead of the logo (classic menu only) |
 | `GuiMainMenu.initGui` / `drawScreen` / `mouseClicked` / `keyTyped` | `TitleMenu.init`, `draw`, `click`, `key` | the PlebClient title screen (sidebar, server card, info bar) |
 
+The mods in `ExtraMods` hook through `net.plebmc.client.hud.PlebTweaks` (on Forge: the mixin
+or Forge event in brackets):
+
+| Vanilla class | Hook | Purpose |
+|---|---|---|
+| `GuiScreen.keyTyped`, `GuiContainer`, `GuiContainerCreative`, `GuiChat` (web only) | `escCloses` | Esc Closes Menus |
+| `GuiScreen.drawHoveringText` / `handleMouseInput` [`MixinGuiScreen`, `MouseInputEvent`] | `tooltipBegin`, `tooltipEnd`, `tooltipWheel` | Scrollable Tooltips |
+| `GuiIngame` hunger icons [`RenderGameOverlayEvent.Post` FOOD] | `saturationIcon` | Saturation outline |
+| `RenderGlobal.spawnParticle` [`MixinRenderGlobal`] | `particleCount` | Particles: amount |
+| `EffectRenderer.addEffect` / `emitParticleAtEntity` [`MixinEffectRenderer`] | `noParticles`, `skipHitParticles` | Particles: none, only my hits |
+| `Minecraft.clickMouse` [`AttackEntityEvent`] | `onAttack` | Reach Display, always-sharpness sparks |
+| `ItemRenderer.renderItemInFirstPerson` [`MixinItemRenderer`] | `swing`, `viewModelBegin`, `viewModelEnd` | View Model |
+| `RenderEntityItem` [`MixinRenderEntityItem`] | `itemPhysics` | Item Physics |
+| `InventoryEffectRenderer.updateActivePotionEffects` [`MixinInventoryEffectRenderer`] | `centerInventory` | Centered Inventory |
+| `EntityRenderer.orientCamera` / mouse look [`MixinEntityRenderer`], once a frame [`RenderTickEvent`] | `freelookBegin`, `freelookEnd`, `freelookTurn`, `frame` | Freelook |
+
 ### Safety rules
 
 - Every payload is decoded defensively. Malformed data, unknown message types and
@@ -1009,7 +1045,7 @@ To block zoom from your own plugin over JSON on `apollo:json`:
 | `PluginChannelsTest` | 33 | 1.8 REGISTER/UNREGISTER, channel rules, caps, reset |
 | `ApolloProtoTest` | 116 | decoder vs real serialized messages (`fixtures.txt`), byte-identical re-encode, JSON, 25k fuzz |
 | `ApolloClientTest` | 44 | handshake (`v1_8`), routing, enable/disable, overrides, policy refusals, expiry, reset |
-| `ClientModsTest` | 28 | HUD layouts, saved layout, every server override of the client mods |
+| `ClientModsTest` | 205 | HUD layouts, saved layout, every server override of the client mods |
 
 `CosmeticsTest`, `CustomItemsTest`, `FpsLarpTest`, `ItemNbtLogTest` and `RgbTextTest` run in the same script. The plugins have their own: `sh plugins/PlebMcShop/test/run.sh` (shop and quests on a fake proxy with the real client code) and `plugins/PlebColors/test/HexJsonTest.java`.
 

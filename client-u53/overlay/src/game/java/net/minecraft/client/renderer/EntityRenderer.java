@@ -491,6 +491,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 	 */
 	private void orientCamera(float partialTicks) {
 		Entity entity = this.mc.getRenderViewEntity();
+		float[] plebFreelook = net.plebmc.client.hud.PlebTweaks.freelookBegin(entity); // PlebClient: Freelook
 		float f = entity.getEyeHeight();
 		double d0 = entity.prevPosX + (entity.posX - entity.prevPosX) * (double) partialTicks;
 		double d1 = entity.prevPosY + (entity.posY - entity.prevPosY) * (double) partialTicks + (double) f;
@@ -585,6 +586,7 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 		d1 = entity.prevPosY + (entity.posY - entity.prevPosY) * (double) partialTicks + (double) f;
 		d2 = entity.prevPosZ + (entity.posZ - entity.prevPosZ) * (double) partialTicks;
 		this.cloudFog = this.mc.renderGlobal.hasCloudFog(d0, d1, d2, partialTicks);
+		net.plebmc.client.hud.PlebTweaks.freelookEnd(entity, plebFreelook);
 	}
 
 	/**+
@@ -917,11 +919,16 @@ public class EntityRenderer implements IResourceManagerReloadListener {
 				this.smoothCamPartialTicks = parFloat1;
 				f2 = this.smoothCamFilterX * f4;
 				f3 = this.smoothCamFilterY * f4;
-				this.mc.thePlayer.setAngles(f2, f3 * (float) b0);
+				if (!net.plebmc.client.hud.PlebTweaks.freelookTurn(f2, f3 * (float) b0)) {
+					this.mc.thePlayer.setAngles(f2, f3 * (float) b0);
+				}
 			} else {
 				this.smoothCamYaw = 0.0F;
 				this.smoothCamPitch = 0.0F;
-				this.mc.thePlayer.setAngles(f2, f3 * (float) b0);
+				// PlebClient: while freelooking the mouse turns the camera, not the player
+				if (!net.plebmc.client.hud.PlebTweaks.freelookTurn(f2, f3 * (float) b0)) {
+					this.mc.thePlayer.setAngles(f2, f3 * (float) b0);
+				}
 			}
 		}
 

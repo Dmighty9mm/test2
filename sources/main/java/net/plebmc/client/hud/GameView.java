@@ -258,6 +258,39 @@ final class GameView implements ClientView {
 				wb.getClosestDistance(p.posX, p.posZ));
 	}
 
+	private final net.plebmc.client.mods.MatchState match = new net.plebmc.client.mods.MatchState();
+	private long matchAt = -1;
+	private boolean inMatch;
+
+	@Override
+	public boolean inMatch() {
+		long now = PlebClient.gameTicks;
+		if (now != matchAt) {
+			// worked out once a game tick
+			matchAt = now;
+			net.plebmc.client.apollo.module.StopwatchModule sw = net.plebmc.client.apollo.Apollo
+					.module(net.plebmc.client.apollo.module.StopwatchModule.class);
+			net.plebmc.client.apollo.module.TeamModule tm = net.plebmc.client.apollo.Apollo
+					.module(net.plebmc.client.apollo.module.TeamModule.class);
+			boolean timer = sw != null && sw.isEnabled() && sw.isShown() && sw.isRunning();
+			boolean squad = tm != null && tm.isEnabled() && tm.size() > 0;
+			inMatch = match.update(mc.theWorld, storm(), timer, squad);
+		}
+		return inMatch;
+	}
+
+	@Override
+	public int food() {
+		EntityPlayerSP p = player();
+		return p == null ? -1 : p.getFoodStats().getFoodLevel();
+	}
+
+	@Override
+	public float saturation() {
+		EntityPlayerSP p = player();
+		return p == null ? -1f : p.getFoodStats().getSaturationLevel();
+	}
+
 	@Override
 	public List<Mate> squad() {
 		EntityPlayerSP p = player();

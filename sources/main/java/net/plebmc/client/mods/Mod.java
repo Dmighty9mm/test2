@@ -127,15 +127,45 @@ public abstract class Mod {
                 }
 
                 public void set(int v) {
+                        if (isKey()) {
+                                value = v < 0 || v > 255 ? def : v;
+                                return;
+                        }
                         value = v < 0 || v >= labels.length ? def : v;
                 }
 
                 public void next() {
-                        value = (value + 1) % labels.length;
+                        if (!isKey()) {
+                                value = (value + 1) % labels.length;
+                        }
                 }
 
                 public String label() {
-                        return labels[value];
+                        return isKey() ? "" : labels[value];
+                }
+
+                /** A key bind: the value is the key's code (0 = no key), set by pressing the key. */
+                public boolean isKey() {
+                        return labels == KEY;
+                }
+
+                /** The option this key bind replaced (it held an index into {@link #KEY_CODES}), or null. */
+                String legacy;
+
+                public String legacy() {
+                        return legacy;
+                }
+
+                /** Shown as a slider instead of a "< value >" switch (long lists of steps). */
+                private boolean slider;
+
+                public boolean isSlider() {
+                        return slider;
+                }
+
+                public Setting slider() {
+                        slider = true;
+                        return this;
                 }
 
                 public boolean on() {
@@ -170,7 +200,9 @@ public abstract class Mod {
         }
 
         public static final String[] OFF_ON = { "Off", "On" };
-        /** Keys a mod's hotkey can be set to (LWJGL key codes, the same on every build). */
+        /** Marks a key bind setting. */
+        public static final String[] KEY = { "" };
+        /** The keys the old "pick from a list" hotkey options offered (LWJGL key codes); only read to carry old saves over. */
         public static final String[] KEY_NAMES = { "F", "G", "H", "R", "T", "Y", "V", "B", "N", "M", "X", "Z", "C", "J", "K",
                         "L", "U", "I", "O", "P" };
         public static final int[] KEY_CODES = { 33, 34, 35, 19, 20, 21, 47, 48, 49, 50, 45, 44, 46, 36, 37, 38, 22, 23, 24,
@@ -184,6 +216,42 @@ public abstract class Mod {
                 st.text = def;
                 settings.add(st);
                 return st;
+        }
+
+        /**
+         * A hotkey the player sets by pressing it. {@code legacy} names the old
+         * list option it replaces, so a saved choice carries over.
+         */
+        protected final Setting keySetting(String key, String name, String description, int defCode, String legacy) {
+                Setting st = new Setting(key, name, description, KEY, defCode);
+                st.legacy = legacy;
+                settings.add(st);
+                return st;
+        }
+
+        /** The code of an old list hotkey (an index into {@link #KEY_CODES}), or -1. */
+        public static int legacyKeyCode(int index) {
+                return index < 0 || index >= KEY_CODES.length ? -1 : KEY_CODES[index];
+        }
+
+        // ---- labels ----
+
+        private Setting showLabels;
+
+        /**
+         * A piece of text the mod writes around its value ("X: ", " FPS"). The
+         * player can retype it or turn every label of the mod off with one switch.
+         */
+        protected final Setting label(String key, String name, String description, String def) {
+                if (showLabels == null) {
+                        showLabels = setting("labels", "Labels", "Show this mod's labels (turn off for just the values)", OFF_ON, 1);
+                }
+                return textSetting(key, name, description, def);
+        }
+
+        /** The label's text, or "" while the mod's labels are switched off. */
+        protected final String lab(Setting label) {
+                return showLabels != null && !showLabels.on() ? "" : label.text();
         }
 
         protected final Setting setting(String key, String name, String description, String[] labels, int def) {

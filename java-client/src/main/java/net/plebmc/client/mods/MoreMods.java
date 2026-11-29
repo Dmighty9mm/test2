@@ -22,7 +22,7 @@ public final class MoreMods {
 			hudLook(true);
 			unit = setting("unit", "Unit", "Blocks per second or km/h", new String[] { "Blocks/s", "km/h" }, 0);
 			vertical = setting("vertical", "Count falling", "Include up and down movement", OFF_ON, 0);
-			label = textSetting("label", "Label", "Text before the number", "Speed: ");
+			label = label("label", "Label", "Text before the number (empty for none)", "Speed: ");
 		}
 
 		private final Setting unit, vertical, label;
@@ -86,12 +86,12 @@ public final class MoreMods {
 				return new ArrayList<String>();
 			}
 			double s = sample(v.x(), v.y(), v.z(), System.currentTimeMillis(), v.gameTicks());
-			return one(label.text() + format(s, unit.get()));
+			return one(lab(label) + format(s, unit.get()));
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + format(4.32, unit.get())), m);
+			return HudBox.lines(one(lab(label) + format(4.32, unit.get())), m);
 		}
 
 		public static String format(double bps, int unit) {
@@ -105,30 +105,36 @@ public final class MoreMods {
 			super("day-counter", "Day Counter", "The in-game day and time", false, 0.005f, 0.34f);
 			hudLook(true);
 			time = setting("time", "Show time", "Also show the in-game clock", OFF_ON, 1);
+			label = label("label", "Label", "Text before the day number (empty for none)", "Day ");
 		}
 
 		private final Setting time;
+		private final Setting label;
 
 		@Override
 		protected List<String> lines(ClientView v) {
 			long t = v.worldTime();
-			return t < 0 ? new ArrayList<String>() : one(text(t, time.on()));
+			return t < 0 ? new ArrayList<String>() : one(text(t, time.on(), lab(label)));
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(text(24000L * 11 + 7000, time.on())), m);
+			return HudBox.lines(one(text(24000L * 11 + 7000, time.on(), lab(label))), m);
 		}
 
 		/** Tick 0 is 6:00; day 1 is the first. */
 		public static String text(long ticks, boolean clock) {
+			return text(ticks, clock, "Day ");
+		}
+
+		public static String text(long ticks, boolean clock, String label) {
 			long day = ticks / 24000L + 1;
 			if (!clock) {
-				return "Day " + day;
+				return label + day;
 			}
 			long tod = (ticks % 24000L + 6000L) % 24000L;
 			long h = tod / 1000L, mi = (tod % 1000L) * 60L / 1000L;
-			return "Day " + day + "  " + h + ":" + (mi < 10 ? "0" : "") + mi;
+			return label + day + "  " + h + ":" + (mi < 10 ? "0" : "") + mi;
 		}
 	}
 
@@ -136,7 +142,7 @@ public final class MoreMods {
 		public Biome() {
 			super("biome", "Biome", "The biome you're standing in", false, 0.005f, 0.38f);
 			hudLook(true);
-			label = textSetting("label", "Label", "Text before the biome", "Biome: ");
+			label = label("label", "Label", "Text before the biome (empty for none)", "Biome: ");
 		}
 
 		private final Setting label;
@@ -144,12 +150,12 @@ public final class MoreMods {
 		@Override
 		protected List<String> lines(ClientView v) {
 			String b = v.biome();
-			return b == null ? new ArrayList<String>() : one(label.text() + b);
+			return b == null ? new ArrayList<String>() : one(lab(label) + b);
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + "Plains"), m);
+			return HudBox.lines(one(lab(label) + "Plains"), m);
 		}
 	}
 
@@ -157,7 +163,7 @@ public final class MoreMods {
 		public Server() {
 			super("server-address", "Server Address", "The server you're playing on", false, 0.005f, 0.42f);
 			hudLook(true);
-			label = textSetting("label", "Label", "Text before the address", "");
+			label = label("label", "Label", "Text before the address (empty for none)", "");
 		}
 
 		private final Setting label;
@@ -165,12 +171,12 @@ public final class MoreMods {
 		@Override
 		protected List<String> lines(ClientView v) {
 			String s = v.server();
-			return s == null ? new ArrayList<String>() : one(label.text() + strip(s));
+			return s == null ? new ArrayList<String>() : one(lab(label) + strip(s));
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + "eagler.plebmc.top"), m);
+			return HudBox.lines(one(lab(label) + "eagler.plebmc.top"), m);
 		}
 
 		/** "wss://eagler.plebmc.top/" -> "eagler.plebmc.top". */
@@ -191,7 +197,7 @@ public final class MoreMods {
 			super("arrow-counter", "Arrow Counter", "Arrows in your inventory", false, 0.005f, 0.46f);
 			hudLook(true);
 			hideEmpty = setting("hide", "Hide at zero", "Only show it when you carry arrows", OFF_ON, 1);
-			label = textSetting("label", "Label", "Text before the count", "Arrows: ");
+			label = label("label", "Label", "Text before the count (empty for none)", "Arrows: ");
 		}
 
 		private final Setting hideEmpty, label;
@@ -202,12 +208,12 @@ public final class MoreMods {
 			if (!v.inWorld() || (n == 0 && hideEmpty.on())) {
 				return new ArrayList<String>();
 			}
-			return one(label.text() + n);
+			return one(lab(label) + n);
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + "64"), m);
+			return HudBox.lines(one(lab(label) + "64"), m);
 		}
 	}
 
@@ -215,7 +221,7 @@ public final class MoreMods {
 		public LightLevel() {
 			super("light-level", "Light Level", "Block light where you stand (mobs spawn below 8)", false, 0.005f, 0.50f);
 			hudLook(true);
-			label = textSetting("label", "Label", "Text before the level", "Light: ");
+			label = label("label", "Label", "Text before the level (empty for none)", "Light: ");
 		}
 
 		private final Setting label;
@@ -223,12 +229,12 @@ public final class MoreMods {
 		@Override
 		protected List<String> lines(ClientView v) {
 			int l = v.light();
-			return l < 0 ? new ArrayList<String>() : one(label.text() + l + (l < 8 ? " (mobs)" : ""));
+			return l < 0 ? new ArrayList<String>() : one(lab(label) + l + (l < 8 ? " (mobs)" : ""));
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + "12"), m);
+			return HudBox.lines(one(lab(label) + "12"), m);
 		}
 	}
 
@@ -237,7 +243,7 @@ public final class MoreMods {
 		public SessionTimer() {
 			super("session-timer", "Session Timer", "How long you've been playing this session", false, 0.005f, 0.54f);
 			hudLook(true);
-			label = textSetting("label", "Label", "Text before the time", "Session: ");
+			label = label("label", "Label", "Text before the time (empty for none)", "Session: ");
 		}
 
 		private final Setting label;
@@ -256,12 +262,12 @@ public final class MoreMods {
 				start = now;
 				where = s;
 			}
-			return one(label.text() + duration((now - start) / 1000L));
+			return one(lab(label) + duration((now - start) / 1000L));
 		}
 
 		@Override
 		public HudBox preview(ClientView v, HudBox.Measure m) {
-			return HudBox.lines(one(label.text() + duration(754)), m);
+			return HudBox.lines(one(lab(label) + duration(754)), m);
 		}
 
 		public static String duration(long sec) {
@@ -475,12 +481,12 @@ public final class MoreMods {
 		public Waypoints() {
 			super("waypoints", "Waypoints", "Make your own waypoints: press a key (B) to add and manage them", true, 0f, 0f);
 			category(GAMEPLAY);
-			key = setting("key", "Key", "Opens your waypoints", KEY_NAMES, 7);
+			key = keySetting("bind", "Key", "Opens your waypoints", 48, "key");
 			beams = setting("beams", "Sky beams", "A beam of light at each of your waypoints", OFF_ON, 1);
 		}
 
 		public int keyCode() {
-			return KEY_CODES[key.get()];
+			return key.get();
 		}
 
 		public boolean beams() {
@@ -498,9 +504,10 @@ public final class MoreMods {
 			hudLook(true);
 			icon = setting("icon", "Clock icon", "The little stopwatch before the time", OFF_ON, 1);
 			hundredths = setting("hundredths", "Hundredths", "Show hundredths of a second", OFF_ON, 1);
+			label = label("label", "Label", "Text before the time (empty for none)", "");
 		}
 
-		private final Setting icon, hundredths;
+		private final Setting icon, hundredths, label;
 
 		@Override
 		public boolean hasHud() {
@@ -530,7 +537,7 @@ public final class MoreMods {
 
 		public String text(long ms) {
 			String s = net.plebmc.client.apollo.module.StopwatchModule.format(ms);
-			return hundredths.on() ? s : s.substring(0, s.length() - 3);
+			return lab(label) + (hundredths.on() ? s : s.substring(0, s.length() - 3));
 		}
 
 		HudBox box(long ms, boolean running, HudBox.Measure m) {

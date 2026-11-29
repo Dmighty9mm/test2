@@ -98,6 +98,24 @@ public interface ClientView {
                 return -1;
         }
 
+        /**
+         * True during a PlebNite match (not in its lobby or on another server):
+         * see {@link MatchState}. The storm mods can hide themselves outside one.
+         */
+        default boolean inMatch() {
+                return false;
+        }
+
+        /** Food level 0-20, or -1 outside a world. */
+        default int food() {
+                return -1;
+        }
+
+        /** Saturation 0-20 (the hidden bar that drains before hunger does), or -1 when unknown. */
+        default float saturation() {
+                return -1f;
+        }
+
         /** True while you're in a world. */
         default boolean inWorld() {
                 return health() >= 0;

@@ -292,7 +292,11 @@ public final class PlebClient {
 	/** EntityRenderer, once a frame: packets the Ping Equalizer held back go out when their time is up. */
 	public static void frame() {
 		try {
-			if (mc == null || mc.theWorld == null) {
+			if (mc == null) {
+				return;
+			}
+			PlebTweaks.frame(); // the freelook key
+			if (mc.theWorld == null) {
 				return;
 			}
 			NetHandlerPlayClient nh = mc.getNetHandler();
@@ -365,6 +369,7 @@ public final class PlebClient {
 		}
 		brandPlayer = mc.thePlayer; // the brand that follows a join is for this player
 		localPing = null;
+		mods.reach.reset();
 		mods.pingEqualizer.reset();
 		PluginChannels.reset();
 		PluginChannels.attach(new PluginChannels.Sender() {
@@ -462,6 +467,9 @@ public final class PlebClient {
 		}
 		if (key == mc.gameSettings.keyBindSprint.getKeyCode()) {
 			mods.toggleSprint.onSprintKey();
+		}
+		if (key == 0) {
+			return false; // an unset hotkey matches nothing
 		}
 		if (key == mods.squadPing.keyCode() && mc.gameSettings.keyBindSneak.isKeyDown()) {
 			squadPing();

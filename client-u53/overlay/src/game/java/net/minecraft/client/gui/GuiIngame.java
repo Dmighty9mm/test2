@@ -713,6 +713,7 @@ public class GuiIngame extends Gui {
 					if (k5 * 2 + 1 == k) {
 						this.drawTexturedModalRect(l7, i6, l6 + 45, 27, 9, 9);
 					}
+					net.plebmc.client.hud.PlebTweaks.saturationIcon(l7, i6, k5); // PlebClient: Saturation outline
 				}
 			} else if (entity instanceof EntityLivingBase) {
 				EntityLivingBase entitylivingbase = (EntityLivingBase) entity;
@@ -1304,4 +1305,4 @@ public class GuiIngame extends Gui {
 						&& ty < interactButtonY + interactButtonH);
 	}
 
-}
+}
