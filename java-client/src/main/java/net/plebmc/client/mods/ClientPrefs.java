@@ -320,7 +320,7 @@ public final class ClientPrefs {
 		menuFps = idx(m.get("menuFps"), menuFps, MENU_FPS.length);
 		idleFps = idx(m.get("idleFps"), idleFps, IDLE_FPS.length);
 		fogCulling = ProtoValues.asBool(m.get("fogCulling"), fogCulling);
-		adaptiveRes = idx(m.get("adaptiveRes"), adaptiveRes, ADAPTIVE_RES.length);
+		adaptiveRes = idx(m.get("adaptiveResolution"), adaptiveRes, ADAPTIVE_RES.length);
 		rainbowAccent = ProtoValues.asBool(m.get("rainbow"), rainbowAccent);
 		snowMod = ProtoValues.asBool(m.get("snowMod"), snowMod);
 		buddyMod = ProtoValues.asBool(m.get("buddyMod"), buddyMod);
@@ -363,7 +363,7 @@ public final class ClientPrefs {
 		m.put("menuFps", (double) menuFps);
 		m.put("idleFps", (double) idleFps);
 		m.put("fogCulling", fogCulling);
-		m.put("adaptiveRes", (double) adaptiveRes);
+		m.put("adaptiveResolution", (double) adaptiveRes); // new key: the first release had it on for everyone
 		m.put("rainbow", rainbowAccent);
 		m.put("snowMod", snowMod);
 		m.put("buddyMod", buddyMod);

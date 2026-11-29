@@ -106,7 +106,7 @@ final class FpsBoost {
 	/** How many steps down adaptive resolution is right now. */
 	private static int adaptLevel, adaptSlow;
 	private static boolean adaptRaised;
-	private static long adaptCheckedAt, adaptChangedAt, adaptRaiseWait = 10_000;
+	private static long adaptCheckedAt, adaptChangedAt, adaptRaiseWait = 30_000;
 
 	/** The resolution adaptive resolution is drawing at right now, as a percentage of the screen (for the settings screen). */
 	static int adaptedPercent() {
@@ -125,7 +125,7 @@ final class FpsBoost {
 		int target = net.plebmc.client.mods.ClientPrefs.get().adaptiveResTarget();
 		if (target <= 0) {
 			adaptLevel = 0;
-			adaptRaiseWait = 10_000;
+			adaptRaiseWait = 30_000;
 			return base;
 		}
 		int gui;
@@ -148,14 +148,14 @@ final class FpsBoost {
 			int limit = mc.gameSettings.limitFramerate;
 			double want = limit > 0 && limit <= target ? limit * 0.9 : target;
 			int fps = Minecraft.getDebugFPS();
-			if (!fresh || fps <= 0 || now - adaptChangedAt < 2500) {
+			if (!fresh || fps <= 0 || now - adaptChangedAt < 15_000) {
 				// not a full, settled second yet
-			} else if (fps < want * 0.92 && adaptLevel < maxLevel && ++adaptSlow < 2 && fps >= want * 0.5) {
-				// one slow second can be a chunk load: wait for a second one
+			} else if (fps < want * 0.92 && adaptLevel < maxLevel && ++adaptSlow < 4) {
+				// a few slow seconds are usually chunk loading: only a lasting slowdown counts
 			} else if (fps < want * 0.92 && adaptLevel < maxLevel) {
 				adaptSlow = 0;
-				if (now - adaptChangedAt < 8000 && adaptRaised) {
-					adaptRaiseWait = Math.min(160_000, adaptRaiseWait * 2); // the last step up didn't hold
+				if (now - adaptChangedAt < 30_000 && adaptRaised) {
+					adaptRaiseWait = Math.min(300_000, adaptRaiseWait * 2); // the last step up didn't hold
 				}
 				adaptLevel++;
 				adaptChangedAt = now;
