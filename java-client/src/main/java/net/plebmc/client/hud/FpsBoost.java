@@ -66,6 +66,26 @@ final class FpsBoost {
 		PlebClient.STORE.set("renderScale", String.valueOf(userScale));
 	}
 
+	/** The resolution steps as text, for the Video Settings list. */
+	static final String[] SCALE_NAMES = { "100%", "85%", "75%", "60%", "50%" };
+
+	/** Which of {@link #SCALES} the player picked. */
+	static int scaleIndex() {
+		double cur = userScale();
+		int best = 0;
+		for (int i = 1; i < SCALES.length; i++) {
+			if (Math.abs(SCALES[i] - cur) < Math.abs(SCALES[best] - cur)) {
+				best = i;
+			}
+		}
+		return best;
+	}
+
+	static void setScaleIndex(int i) {
+		userScale = SCALES[Math.max(0, Math.min(SCALES.length - 1, i))];
+		PlebClient.STORE.set("renderScale", String.valueOf(userScale));
+	}
+
 	/** "75%" (and what the boost makes it, if lower). */
 	static String scaleLabel() {
 		boolean boost = PlebClient.mods().fpsBoost.isActive();

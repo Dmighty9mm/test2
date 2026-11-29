@@ -651,12 +651,16 @@ public class PlatformInput {
 		update(0);
 	}
 
-	// PlebMc: render scale is a TeaVM JS option; the WASM build keeps full resolution
+	// PlebMc: the Resolution setting; the canvas is sized by the JS runtime (platformInput.js)
 	private static double renderScale = 1.0;
 
 	public static void setRenderScale(double scale, boolean capDpr) {
 		renderScale = Math.max(0.25, Math.min(1.0, scale));
+		setRenderScale0(renderScale, capDpr ? 1 : 0);
 	}
+
+	@Import(module = "platformInput", name = "setRenderScale")
+	private static native void setRenderScale0(double scale, int capDpr);
 
 	public static double getRenderScale() {
 		return renderScale;
@@ -1327,4 +1331,4 @@ public class PlatformInput {
 		visualViewportH = sh;
 	}
 
-}
+}

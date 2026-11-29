@@ -66,6 +66,26 @@ final class FpsBoost {
 		PlebClient.STORE.set("renderScale", String.valueOf(userScale));
 	}
 
+	/** The resolution steps as text, for the Video Settings list. */
+	static final String[] SCALE_NAMES = { "100%", "85%", "75%", "60%", "50%" };
+
+	/** Which of {@link #SCALES} the player picked. */
+	static int scaleIndex() {
+		double cur = userScale();
+		int best = 0;
+		for (int i = 1; i < SCALES.length; i++) {
+			if (Math.abs(SCALES[i] - cur) < Math.abs(SCALES[best] - cur)) {
+				best = i;
+			}
+		}
+		return best;
+	}
+
+	static void setScaleIndex(int i) {
+		userScale = SCALES[Math.max(0, Math.min(SCALES.length - 1, i))];
+		PlebClient.STORE.set("renderScale", String.valueOf(userScale));
+	}
+
 	/** "75%" (and what the boost makes it, if lower). */
 	static String scaleLabel() {
 		boolean boost = PlebClient.mods().fpsBoost.isActive();
@@ -79,12 +99,85 @@ final class FpsBoost {
 		return boost ? Math.min(userScale(), BOOST_SCALE) : userScale();
 	}
 
+	// ==================== adaptive resolution ====================
+
+	/** The lowest resolution adaptive resolution goes to. */
+	static final double ADAPT_FLOOR = 0.5;
+	/** How many steps down adaptive resolution is right now. */
+	private static int adaptLevel, adaptSlow;
+	private static boolean adaptRaised;
+	private static long adaptCheckedAt, adaptChangedAt, adaptRaiseWait = 10_000;
+
+	/** The resolution adaptive resolution is drawing at right now, as a percentage of the screen (for the settings screen). */
+	static int adaptedPercent() {
+		return (int) Math.round(Math.max(0, appliedScale) * 100);
+	}
+
+	/**
+	 * Adaptive resolution: once a second in a world, with no menu open, steps
+	 * the resolution down while the frame rate is under the target, and back up
+	 * once it has held the target for a while. Each failed step up doubles the
+	 * wait before the next try, so it settles instead of bouncing. The steps
+	 * are whole GUI pixel sizes (3x to 2x, say), so the HUD and menus stay
+	 * exactly the same size while the world behind them changes resolution.
+	 */
+	private static double adapt(Minecraft mc, double base) {
+		int target = net.plebmc.client.mods.ClientPrefs.get().adaptiveResTarget();
+		if (target <= 0) {
+			adaptLevel = 0;
+			adaptRaiseWait = 10_000;
+			return base;
+		}
+		int gui;
+		try {
+			gui = Math.max(1, (int) Math.round(net.minecraft.client.gui.ScaledResolution.fullScaleFactor(mc) * base));
+		} catch (Throwable t) {
+			gui = 1;
+		}
+		int maxLevel = 0;
+		while (maxLevel + 1 < gui && base * (gui - maxLevel - 1) / gui >= ADAPT_FLOOR - 0.001) {
+			maxLevel++;
+		}
+		if (adaptLevel > maxLevel) {
+			adaptLevel = maxLevel;
+		}
+		long now = System.currentTimeMillis();
+		if (now - adaptCheckedAt >= 1000 && mc.theWorld != null && mc.currentScreen == null && !PlebPerf.idleCapped()) {
+			boolean fresh = now - adaptCheckedAt < 2500; // else the game was paused or in a menu: wait for a clean second
+			adaptCheckedAt = now;
+			int limit = mc.gameSettings.limitFramerate;
+			double want = limit > 0 && limit <= target ? limit * 0.9 : target;
+			int fps = Minecraft.getDebugFPS();
+			if (!fresh || fps <= 0 || now - adaptChangedAt < 2500) {
+				// not a full, settled second yet
+			} else if (fps < want * 0.92 && adaptLevel < maxLevel && ++adaptSlow < 2 && fps >= want * 0.5) {
+				// one slow second can be a chunk load: wait for a second one
+			} else if (fps < want * 0.92 && adaptLevel < maxLevel) {
+				adaptSlow = 0;
+				if (now - adaptChangedAt < 8000 && adaptRaised) {
+					adaptRaiseWait = Math.min(160_000, adaptRaiseWait * 2); // the last step up didn't hold
+				}
+				adaptLevel++;
+				adaptChangedAt = now;
+				adaptRaised = false;
+			} else if (fps >= want * 0.92) {
+				adaptSlow = 0;
+				if (fps >= want * 0.97 && adaptLevel > 0 && now - adaptChangedAt > adaptRaiseWait) {
+					adaptLevel--;
+					adaptChangedAt = now;
+					adaptRaised = true;
+				}
+			}
+		}
+		return adaptLevel == 0 ? base : base * (gui - adaptLevel) / gui;
+	}
+
 	/** Called every frame from the HUD hook; does work only when the mod's state changes. */
 	static void sync(Minecraft mc, boolean want) {
 		if (mc.gameSettings == null) {
 			return;
 		}
-		double scale = effectiveScale(want);
+		double scale = adapt(mc, effectiveScale(want));
 		if (scale != appliedScale || want != appliedCap) {
 			appliedScale = scale;
 			appliedCap = want;

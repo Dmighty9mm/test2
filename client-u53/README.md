@@ -24,6 +24,10 @@ and `eaglercraft-teavm-fork.github.io`.
   zoom, sprint, borders, the chat box for the password mods...) and the engine files in `src/main`, `src/teavm`, `src/lwjgl`,
   `src/wasm-gc-teavm` and `src/platform-api` (render scale for FPS Boost, the PlebMc default
   server, server resource packs without a hash, raw packets for squad pings, the RGB font path).
+  The renderer speed-ups live here too: `RenderGlobal` (visible-chunk search, fog occlusion),
+  `EntityRenderer` (fog distance), `WorldClient` (ambient particles), `ScaledResolution` (GUI size
+  under a lowered resolution), `ChunkUpdateManager`, and `target_teavm_javascript/build.gradle.kts`
+  (full TeaVM optimization). See "Video Settings" in `docs/PLEBMC.md`.
   Every hook calls into `net.plebmc.*`, so a future Eagler update only needs these files re-merged.
 - `sources/main/java/net/plebmc` (shared with the old tree) is all of PlebClient's own code.
 - `sources/resources/assets/plebitems` and `sources/resources/plebclient` are its assets.
