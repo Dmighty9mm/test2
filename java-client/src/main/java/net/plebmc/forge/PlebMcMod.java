@@ -23,7 +23,7 @@ import net.plebmc.client.hud.PlebClient;
 		acceptedMinecraftVersions = "[1.8.9]")
 public class PlebMcMod {
 	public static final String MODID = "plebmc";
-	public static final String VERSION = "1.0.0";
+	public static final String VERSION = "1.1.0";
 
 	@Mod.EventHandler
 	public void init(FMLInitializationEvent e) {

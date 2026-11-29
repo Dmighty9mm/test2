@@ -136,7 +136,7 @@ screen; nothing is crammed into one giant menu.
 
 | Screen | What it does |
 |---|---|
-| **Mods** | Every mod as a card showing on, off, or locked (blocked by the server). Click to toggle, right-click or the gear for its settings page (every option, reset, "Move on HUD"). Categories on the left (All, PlebNite, HUD, Gameplay, Visual, Performance) with on/total counts, and a search box (start typing anywhere; Ctrl+A, Ctrl+C, Ctrl+V and Ctrl+X work without clicking it first). Hotkeys on a settings page are set by clicking the key and pressing the new one (right-click for none, Esc to cancel). |
+| **Mods** | A sidebar with every category (All, PlebNite, HUD, Gameplay, Visual, Performance) and its on/total count, plus HUD editor and Cosmetics. On the right: a search bar (start typing anywhere; Ctrl+A, Ctrl+C, Ctrl+V and Ctrl+X work without clicking it first) with an **All / On / Off** filter, and the mods as cards in their category's color: icon, name, on/off/blocked, two lines of description and a switch. Under All the cards are grouped by category. Click a card to toggle it, right-click or the gear for its settings page (every option, reset, "Move on HUD"), and the move button on a HUD mod opens the HUD editor with it picked. The category and filter are remembered until the client closes. Hotkeys on a settings page are set by clicking the key and pressing the new one (right-click for none, Esc to cancel). |
 | **Shop** | Cosmetics only. Collection tabs (PlebMc, Partners, or what the server sends), Hats and Cloaks tabs, an Owned tab, item cards with 3D hat thumbnails or the cloak's own art, price and Owned / Equipped / Exclusive badges, pages, and your player on the left (drag or arrow keys to spin; offline it wears your own skin). Picking a card tries it on (only you see it). Buy, Equip and Unequip go to the server. |
 | **Quests** | All / General / PlebNite with done/total counts and a dot for new quests. Daily and Weekly sections with reset timers, progress bars, rewards, compact "claimed" rows for finished quests, and the daily login row with streak pips. |
 | **HUD** | The HUD editor (see below). |
@@ -144,15 +144,18 @@ screen; nothing is crammed into one giant menu.
 | **Admin** | Only for website Owners (see [Owner admin menu](#owner-admin-menu)). |
 | **Settings** | Interface (accent color, menu background, window style, animations, click sounds), Title screen, Notifications, HUD (text shadow, brackets, bold/italic), Performance (resolution, FPS Boost, FPS counter), Behavior (what Right Shift opens, RGB text colors, Clean holograms, Custom item models), Developer (Apollo debug, item NBT log), and export/import of every setting through the clipboard (never the login). |
 
-**HUD editor.** Drag an element to move it: it snaps to the screen edges, the center line and
-other elements, always stays on screen, and if you drop it on another element it moves to the
-nearest free spot. **Hold Shift while dragging** to place it freely (no snapping, and it may
-overlap other elements), or turn **Snapping** off in the side panel to always drag that way.
-Drag the corner handle or scroll to resize (50% to 200%); arrow keys nudge
-by a pixel. The side panel lists every element with a show/hide eye, its size, text color
-(including Accent and Chroma), background, "Reset position" and "Reset look". "Reset all"
-(click twice) puts everything back. Positions are saved as screen fractions, so they survive
-resizes and GUI-scale changes.
+**HUD editor.** A toolbar (bottom center, or the top when elements are in the way) has
+**Elements**, **Snap**, **Grid**, **Undo**, Reset all (click twice) and **Done**. Drag an element to
+move it: it snaps to the screen edges, the center lines, other elements' edges and, with Grid on, an
+8-pixel grid; it always stays on screen, and if you drop it on another element it moves to the nearest
+free spot. **Hold Shift while dragging** to place it freely (no snapping, and it may overlap other
+elements), or turn Snap off to always drag that way. Drag any corner or scroll over an element to
+resize it (50% to 200%); the opposite corner stays put. Clicking an element opens an inspector beside
+it: size - / +, text color swatches (including Accent and Chroma), background swatches, Hide, Reset and
+More (its settings page). The Elements drawer lists every element with a show/hide eye. Keys: arrows
+nudge (Shift: 10 pixels), Tab picks the next element, Delete hides it, + / - resize, **Ctrl+Z** undoes
+(moves, sizes, colors, hides and Reset all), G toggles the grid, E the drawer, Esc deselects and then
+closes. Positions are saved as screen fractions, so they survive resizes and GUI-scale changes.
 
 **Apollo debug** (Settings > Developer) shows each Apollo module's state and the last 100
 messages. "Preview features" fills every module, the shop, quests and account with demo data,
@@ -306,7 +309,7 @@ Each part can stay real. Settings are saved with the client.
 
 ## Video Settings
 
-Options > Video Settings is laid out like Sodium's: pages along the top (**General**,
+Options > Video Settings (it is not on the Right Shift screen) is laid out like Sodium's: pages along the top (**General**,
 **Quality**, **Performance**, **Advanced**), options in grouped rows with tick boxes, cycling
 values and sliders, and a box beside the row you point at that explains the option and its
 performance impact. Changes are staged (shown in italics) until you press **Apply**; **Undo**
@@ -507,7 +510,7 @@ updates on the website. "Download update" on the client's update screen fetches 
 platform's build from the website's Downloads page (`/api/dl/offline`, `/api/dl/wasm` or
 `/api/dl/forge-1.8.9`), and **Website** opens the Downloads page. If the owner typed a link
 of their own under Client updates, the button opens that link instead. The Windows app opens
-the Downloads page. Each build's version is `UpdateCheck.VERSION` (1.0 for the first public release; raise it per release, together with `projectForkVersion` in `client-u53/overlay/.../EaglercraftVersion.java`). The browser client reports the brand string **PlebClient 1.0** (name and PlebClient version; the Eagler client version stays `u53`) to Eaglercraft servers, with its own brand UUID `a8621e2b-c62f-3e4f-b5e0-682d06aa1a61` (made from `PlebClient`, the same in every release), so EaglerXServer and EaglerXPlan no longer list it as vanilla Eagler. EaglercraftX's own update checker is off (`enableUpdateService = false`): PlebClient has its own. Version numbers started over at 1.0: the website drops its records of 2.x clients once, and a Latest or Minimum version of 2.0 or above goes back to 1.0 (`reset_client_versions` in `panel/app.py`).
+the Downloads page. Each build's version is `UpdateCheck.VERSION` (1.0 for the first public release, 1.1 now; raise it per release, together with `projectForkVersion` in `client-u53/overlay/.../EaglercraftVersion.java`). The browser client reports the brand string **PlebClient 1.1** (name and PlebClient version; the Eagler client version stays `u53`) to Eaglercraft servers, with its own brand UUID `a8621e2b-c62f-3e4f-b5e0-682d06aa1a61` (made from `PlebClient`, the same in every release), so EaglerXServer and EaglerXPlan no longer list it as vanilla Eagler. EaglercraftX's own update checker is off (`enableUpdateService = false`): PlebClient has its own. Version numbers started over at 1.0: the website drops its records of 2.x clients once, and a Latest or Minimum version of 2.0 or above goes back to 1.0 (`reset_client_versions` in `panel/app.py`).
 
 ### Skin and cape are kept
 
