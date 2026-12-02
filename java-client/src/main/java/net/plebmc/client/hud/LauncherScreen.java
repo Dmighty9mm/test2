@@ -53,7 +53,6 @@ public final class LauncherScreen extends PlebScreen {
 		doors.add(new Door("Friends", "nav_friends", "Friends, requests, who's online and where, invites and blocking",
 				() -> LoginGateScreen.orSignIn(this, () -> new FriendsScreen(this))));
 		doors.add(new Door("HUD", "nav_hud", "Move, resize and recolor your HUD", () -> new HudEditorScreen(this)));
-		doors.add(new Door("Video", "nav_video", "Render distance, graphics and performance", () -> new VideoOptionsScreen(this)));
 		signedInShown = ClientSession.signedIn();
 		doors.add(new Door(signedInShown ? "Account" : "Sign in", signedInShown ? "nav_profile" : "nav_lock",
 				signedInShown ? "Your PlebMc account: sign in so nobody else can spend your coins" : LoginGateScreen.GUEST_NOTE,
