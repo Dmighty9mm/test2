@@ -51,7 +51,6 @@ public final class LauncherScreen extends PlebScreen {
 		doors.add(new Door("Quests", "nav_quests", "Daily and weekly quests for coins",
 				() -> LoginGateScreen.orSignIn(this, () -> new QuestsScreen(this))));
 		doors.add(new Door("HUD", "nav_hud", "Move, resize and recolor your HUD", () -> new HudEditorScreen(this)));
-		doors.add(new Door("Video", "nav_video", "Render distance, graphics and performance", () -> new VideoOptionsScreen(this)));
 		signedInShown = ClientSession.signedIn();
 		doors.add(new Door(signedInShown ? "Account" : "Sign in", signedInShown ? "nav_profile" : "nav_lock",
 				signedInShown ? "Your PlebMc account: sign in so nobody else can spend your coins" : LoginGateScreen.GUEST_NOTE,
