@@ -52,7 +52,9 @@ public final class PlebPerf {
 	 * measured from the eye, so a small margin covers the camera's offset.
 	 */
 	public static double fogCullDistance() {
-		return ClientPrefs.get().fogCulling && fogEnd > 0f ? fogEnd + 2.0 : 0.0;
+		// rounded up to whole chunks, so fog that changes a little every frame
+		// (blindness fading, say) doesn't restart the chunk search every frame
+		return ClientPrefs.get().fogCulling && fogEnd > 0f ? Math.ceil((fogEnd + 2.0) / 16.0) * 16.0 : 0.0;
 	}
 
 	/**

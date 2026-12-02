@@ -336,11 +336,14 @@ the original screen and a switch to make that the default.
 
 Engine options on the Performance page (browser and Windows clients):
 
-- **Adaptive Resolution** (Off / 30 / 45 / 60 FPS, default 30 FPS): while the frame rate stays
-  under the target for two seconds in a row, the world is drawn at a lower resolution, never
-  below 50%, and goes back up once the target holds. The steps are whole GUI pixel sizes, so
-  the HUD and menus keep exactly the same size. A failed step up doubles the wait before the
-  next try, so it settles instead of flickering.
+- **Adaptive Resolution** (Off / 30 / 45 / 60 FPS, default Off): while the frame rate stays
+  under the target for four seconds in a row, the world is drawn at a lower resolution, never
+  below 50%, and goes back up once the target holds for 30 seconds. The steps are whole GUI
+  pixel sizes, so the HUD and menus keep exactly the same size. Each change re-creates the
+  game's buffers, which costs one slow frame, so it changes at most every 15 seconds and a
+  failed step up doubles the wait before the next try. It was on by default in the first
+  release and caused occasional stutters on the Windows app; it is now off unless you pick a
+  target (the setting is saved under a new name, so everyone starts with it off).
 - **Use Fog Occlusion** (default on): chunk sections completely behind the fog are not drawn.
   Off while shaders are on.
 - Entity Distance, Block Entity Distance, Max Particles, Menu Framerate and Background
@@ -370,7 +373,7 @@ What the engine does differently from stock EaglercraftX u53 (all in `client-u53
 
 Measured in the test browser (software rendering, 1280x720, 8 chunks, same view): script time
 per frame went from 21.7 ms to 16.6 ms. That machine is limited by pixel fill, so its frame
-rate only moved from 5.6 to 6.0 FPS at full resolution; adaptive resolution took it to 8.4 FPS
+rate only moved from 5.6 to 6.0 FPS at full resolution; Adaptive Resolution at 30 FPS took it to 8.4 FPS
 (9.5 on WASM) and 50% resolution to about 14 FPS. Real GPUs will differ.
 
 ## PlebMc Coins, the shop and quests
