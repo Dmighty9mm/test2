@@ -3,6 +3,17 @@
 // save to your account, open your designs and publish them straight into the server's shop.
 // The makers are for admins only.
 window.PlebTool = (() => {
+  // Inside Client Studio the maker runs in a frame: the studio has the top bar, and links leave the frame
+  let embedded = false;
+  try { embedded = window.self !== window.top; } catch (e) { embedded = true; }
+  if (embedded) document.documentElement.classList.add("embed");
+  const top = embedded ? "_top" : null;
+  // where signing in comes back to: this maker, or the studio page that holds it
+  const here = () => {
+    try { if (embedded) return window.top.location.pathname + window.top.location.hash; } catch (e) { /* not ours */ }
+    return location.pathname + location.search;
+  };
+  const go = (url) => { try { (embedded ? window.top : window).location.href = url; } catch (e) { location.href = url; } };
   function h(tag, attrs, ...kids) {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs || {})) {
@@ -91,7 +102,7 @@ window.PlebTool = (() => {
     }
 
     async function save(asNew) {
-      if (!me) { location.href = "/#login?next=" + encodeURIComponent(location.pathname + location.search); return; }
+      if (!me) { go("/#login?next=" + encodeURIComponent(here())); return; }
       saveBtn.disabled = newBtn.disabled = true;
       try {
         const d = await tool.get();
@@ -165,14 +176,14 @@ window.PlebTool = (() => {
       } catch (e) { me = null; }
       if (!me || (me.role !== "admin" && me.role !== "owner")) {
         // the makers are for admins: everyone else goes back to the panel
-        const back = me ? "/#home" : "/#login?next=" + encodeURIComponent(location.pathname + location.search);
+        const back = me ? "/#home" : "/#login?next=" + encodeURIComponent(here());
         document.body.replaceChildren(h("div", { class: "card narrow", style: "margin:80px auto;max-width:420px;text-align:center" },
           h("h2", {}, "Admins only"),
           h("p", { class: "muted" }, me ? "The cosmetic makers are for PlebMc admins." : "Sign in with an admin account to use the cosmetic makers."),
-          h("a", { class: "btn primary", href: back }, me ? "Back to the panel" : "Sign in")));
+          h("a", { class: "btn primary", href: back, target: top }, me ? "Back to the panel" : "Sign in")));
         return;
       }
-      who.replaceChildren("Signed in as ", h("b", {}, me.name), ". ", h("a", { href: "/#makers" }, "My designs"));
+      who.replaceChildren("Signed in as ", h("b", {}, me.name), ". ", h("a", { href: "/#makers", target: top }, "My designs"));
       refreshList();
       publishBox();
       showName();
@@ -181,5 +192,5 @@ window.PlebTool = (() => {
     })();
   }
 
-  return { mount, h, api };
+  return { mount, h, api, embedded };
 })();

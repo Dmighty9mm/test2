@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Client Studio · PlebMc</title>
+<link rel="icon" type="image/png" href="/static/favicon.png">
+<link rel="stylesheet" href="/static/style.css">
+<link rel="stylesheet" href="/static/tools/studio.css">
+<script src="/static/tools/studio-data.js" defer></script>
+<script src="/static/tools/studio-look.js" defer></script>
+<script src="/static/tools/studio-hud.js" defer></script>
+<script src="/static/tools/studio.js" defer></script>
+</head>
+<body class="studio">
+<header class="st-top">
+  <button class="st-menu ghost" id="menu" aria-label="Tools" aria-expanded="false">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+  </button>
+  <a class="brand" href="/#home"><img src="/static/logo.png" alt=""><span>PlebMc</span></a>
+  <span class="st-title">Client Studio <b>2.0</b></span>
+  <span class="spacer"></span>
+  <div class="st-export">
+    <span class="st-bundle" id="bundleInfo" title="What Export all puts in the code"></span>
+    <button class="primary small" id="exportAll" title="One code with your Look and your HUD layout">Export all</button>
+  </div>
+  <div class="st-who" id="who"></div>
+</header>
+
+<div class="st-shell">
+  <nav class="st-rail" id="rail" aria-label="Studio tools"></nav>
+  <main class="st-main" id="main">
+    <section class="st-page" data-page="home" id="page-home"></section>
+    <section class="st-page" data-page="look" id="page-look" hidden></section>
+    <section class="st-page" data-page="hud" id="page-hud" hidden></section>
+    <section class="st-page st-frame" data-page="hat" id="page-hat" hidden></section>
+    <section class="st-page st-frame" data-page="wings" id="page-wings" hidden></section>
+    <section class="st-page st-frame" data-page="cloak" id="page-cloak" hidden></section>
+  </main>
+</div>
+
+<dialog class="st-dialog" id="exportDlg" aria-labelledby="exportTitle">
+  <form method="dialog" class="st-dialog-in">
+    <h2 id="exportTitle">Your PlebClient code</h2>
+    <p class="muted" id="exportSub">Copy it, then in PlebClient press Right Shift, open Settings and pick Import all. Anything not in the code stays the way you have it.</p>
+    <div class="row" id="exportParts"></div>
+    <textarea id="exportCode" readonly spellcheck="false" rows="6" aria-label="Import code"></textarea>
+    <div class="row">
+      <button type="button" class="primary" id="exportCopy">Copy code</button>
+      <button type="button" id="exportLink" title="A link that opens this setup in Client Studio">Copy share link</button>
+      <button type="button" id="exportFile">Download .txt</button>
+      <span class="spacer"></span>
+      <button value="close">Close</button>
+    </div>
+    <div class="status" id="exportStatus" role="status"></div>
+  </form>
+</dialog>
+</body>
+</html>
