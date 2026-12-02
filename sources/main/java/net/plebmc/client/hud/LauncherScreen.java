@@ -50,6 +50,8 @@ public final class LauncherScreen extends PlebScreen {
 				() -> LoginGateScreen.orSignIn(this, () -> new ShopScreen(this, true))));
 		doors.add(new Door("Quests", "nav_quests", "Daily and weekly quests for coins",
 				() -> LoginGateScreen.orSignIn(this, () -> new QuestsScreen(this))));
+		doors.add(new Door("Friends", "nav_friends", "Friends, requests, who's online and where, invites and blocking",
+				() -> LoginGateScreen.orSignIn(this, () -> new FriendsScreen(this))));
 		doors.add(new Door("HUD", "nav_hud", "Move, resize and recolor your HUD", () -> new HudEditorScreen(this)));
 		signedInShown = ClientSession.signedIn();
 		doors.add(new Door(signedInShown ? "Account" : "Sign in", signedInShown ? "nav_profile" : "nav_lock",
@@ -356,6 +358,10 @@ public final class LauncherScreen extends PlebScreen {
 				GlStateManager.scale(ls, ls, 1f);
 				Ui.text(d.label, 0, 0, lc);
 				GlStateManager.popMatrix();
+			}
+			// friend requests and invites waiting: a count, top left
+			if ("nav_friends".equals(d.icon) && Cosmetics.friends().waiting() > 0) {
+				Ui.pill(Integer.toString(Cosmetics.friends().waiting()), S1 - 1, S1 - 2, Ui.ON_ACCENT, Ui.GOLD);
 			}
 			// number key, quiet, top right
 			if (index < 9) {

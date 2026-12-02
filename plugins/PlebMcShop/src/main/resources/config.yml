@@ -261,6 +261,38 @@ voting:
     host: 0.0.0.0
     port: 8192
 
+# Friends: the Friends screen on PlebClient (Right Shift > Friends) and /friend for every
+# client. Friends, requests, blocks, notes and groups are kept in friends.yml.
+# Reports from the Friends screen go to reports.log, to the panel's Reports page (with
+# accounts on) and to staff online with plebio.reports (or plebshop.admin) as a chat line.
+friends:
+  enabled: true
+  max-friends: 200
+  # friend requests a player can have waiting (sent, and received)
+  max-requests: 50
+  # how long a server invite lets a friend join
+  invite-minutes: 5
+  # "Recently played with": how many players each player keeps, and servers with more
+  # players than this don't count (a busy lobby isn't playing together)
+  recently-played: 20
+  recently-played-max-players: 40
+  # popups when a friend goes offline (each player can turn friend popups down in the client)
+  offline-popups: true
+  # the /friend chat command (alias /friends)
+  command: true
+  messages:
+    request-title: '&bFriend request'
+    request-message: '%player% wants to be friends (Right Shift > Friends)'
+    accepted-title: '&aNew friend'
+    accepted-message: '%player% accepted your friend request'
+    online-title: '&aFriend online'
+    online-message: '%player% is online'
+    offline-title: '&7Friend offline'
+    offline-message: '%player% went offline'
+    invite-title: '&dServer invite'
+    invite-message: '%player% invited you to %server% (Right Shift > Friends > Join)'
+    report-staff: '&c[Report] &f%reporter% &7reported &f%player% &7for &e%reason%&7: %details%'
+
 # Item packs a PlebioAPI update already added to your items (so ones you delete
 # don't come back). Leave this alone.
 added-item-packs: [wings]

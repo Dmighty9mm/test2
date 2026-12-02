@@ -92,6 +92,19 @@ Only players on the PlebMc client earn any of this (`plebclient-only: true`, the
 Players on other clients get no login rewards, online-time coins or quest progress. Coins
 they already had are kept; set `plebclient-only: false` to let everyone earn again.
 
+## Friends
+
+The PlebClient's **Friends** screen (Right Shift > Friends) runs here: friends, requests, favorites, notes, groups,
+online status with the server each friend is on, last seen, an activity feed, popups, server invites, joining a
+friend's server, profile previews, recently played with, blocking and reports. Players on other clients get
+`/friend add|accept|deny|remove|list|join|invite|block|unblock` (alias `/friends`; `friends.command: false` turns
+it off). Everything is in `friends.yml` next to `players.yml`; nothing to set up. Friend actions need a signed-in
+player, like buying.
+
+Reports are written to `reports.log`, shown to staff online with `plebio.reports` (or `plebshop.admin`) as a chat
+line, and sent to the panel's **Admin > Reports** page when accounts are on. Settings are under `friends:` in
+`config.yml` (list size, invite time, recently played, popup texts). Details and the protocol: `docs/PLEBMC.md`.
+
 ## Commands on the proxy (`plebshop.admin`)
 
 The command is `/pleb` (the old `/plebshop` and `/pmshop` still work). The permission keeps its name, `plebshop.admin`, so your permission setup doesn't change.

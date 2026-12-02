@@ -55,6 +55,7 @@ const ICONS = {
   trash: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13",
   online: "M5 12.5a10 10 0 0114 0M8.5 16a5 5 0 017 0M12 19.5h.01M2 9a14 14 0 0120 0",
   shield: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6l8-3z",
+  flag: "M5 21V4M5 4h11l-2 4 2 4H5",
   hat: "M4 17h16M7 17V9a5 5 0 0110 0v8M9 6h6",
   wings: "M12 8v10M12 9C9 5 4 4 2 5c1 4 3 8 10 9M12 9c3-4 8-5 10-4-1 4-3 8-10 9",
   search: "M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5",
@@ -295,9 +296,9 @@ function pager(container, load, render, opts = {}) {
 const NAV = [["home", "Home", "home"], ["downloads", "Download", "download"], ["leaderboard", "Leaderboards", "trophy"], ["stats", "Stats", "chart"], ["shop", "Shop", "bag"], ["news", "News", "megaphone"], ["vote", "Vote", "heart"], ["studio", "Studio", "sparkle"]];
 // nav entries that are their own page, not a view of this one
 const NAV_PAGES = { studio: "/static/tools/studio.html" };
-const ADMIN_NAV = [["admin", "Dashboard", "grid"], ["server", "Server info", "server"], ["players", "Players", "users"], ["ranks", "Ranks", "crown"], ["punishments", "Punishments", "shield"], ["announce", "Announcements", "megaphone"], ["ideas", "Ideas", "bulb"],
+const ADMIN_NAV = [["admin", "Dashboard", "grid"], ["server", "Server info", "server"], ["players", "Players", "users"], ["ranks", "Ranks", "crown"], ["punishments", "Punishments", "shield"], ["reports", "Reports", "flag"], ["announce", "Announcements", "megaphone"], ["ideas", "Ideas", "bulb"],
   ["site", "Site content", "edit", "owner"], ["makers", "Cosmetic makers", "hammer"], ["publish", "Publish to shop", "upload"], ["client", "Updates", "refresh"], ["audit", "Admin log", "list"]];
-const ADMIN_VIEWS = new Set(["admin", "server", "players", "player", "ranks", "rank", "punishments", "announce", "ideas", "site", "makers", "publish", "client", "audit"]);
+const ADMIN_VIEWS = new Set(["admin", "server", "players", "player", "ranks", "rank", "punishments", "reports", "announce", "ideas", "site", "makers", "publish", "client", "audit"]);
 // page headings: [first word, second word (in color), a line under it]
 const HEADS = {
   downloads: ["Get", "PlebClient", "Pick how you want to play. The first time you start it, make your PlebMc account on the start screen."],
@@ -2399,6 +2400,71 @@ async function punishmentsView() {
       h("th", {}, "When"), h("th", {}, "Expires"), h("th", {}, "Status"))), body)), pg.more));
 }
 
+// ==================== admin: player reports (PlebClient Friends screen) ====================
+const REPORT_REASON = { cheating: "Cheating", chat: "Chat", griefing: "Griefing", name: "Name", skin: "Skin", teaming: "Teaming", other: "Other" };
+const REPORT_STATUS = { open: ["Open", "warn"], resolved: ["Resolved", "good"], dismissed: ["Dismissed", ""] };
+
+async function reportsView() {
+  const p0 = params();
+  const state = { q: p0.q || "", status: p0.status === undefined ? "open" : p0.status };
+  const tiles = h("div", { class: "tiles" });
+  const search = h("input", { placeholder: "Search by player, reporter or what happened", "aria-label": "Search reports", value: state.q, type: "search" });
+  const chips = h("div", { class: "chips" });
+  const body = h("tbody");
+  const keep = () => history.replaceState(null, "", "#reports?" + new URLSearchParams(Object.entries(state).map(([k, v]) => [k, v || ""])).toString());
+  const setStatus = (s) => { state.status = s; drawChips(); keep(); pg.reset(); };
+  const person = (name) => /^[A-Za-z0-9_]{3,16}$/.test(name || "")
+    ? h("a", { class: "pun-who", href: "#player?name=" + encodeURIComponent(name) }, [initial(name), name])
+    : h("span", { class: "pun-who" }, name || "?");
+  const setTo = async (x, status, tr) => {
+    try {
+      await api("admin/reports", { id: x.id, status });
+      toast(status === "open" ? "Report reopened" : "Report " + status);
+      if (state.status && state.status !== status) tr.remove();
+      else pg.reset();
+    } catch (e) { toast(e.message, false); }
+  };
+  const row = (x) => {
+    const st = REPORT_STATUS[x.status] || [x.status, ""];
+    const tr = h("tr", { class: "pun" });
+    const actions = x.status === "open"
+      ? [h("button", { class: "btn small", onclick: () => setTo(x, "resolved", tr), title: "Dealt with (punished, warned...)" }, "Resolve"),
+         h("button", { class: "btn small ghost", onclick: () => setTo(x, "dismissed", tr), title: "Nothing to do" }, "Dismiss")]
+      : [h("button", { class: "btn small ghost", onclick: () => setTo(x, "open", tr) }, "Reopen")];
+    tr.append(
+      h("td", { class: "cr-lead" }, person(x.target), x.against > 1 ? h("span", { class: "pill bad", title: "Open reports on this player" }, x.against + " open") : null),
+      h("td", { "data-label": "Reason" }, h("span", { class: "pill" }, REPORT_REASON[x.reason] || x.reason)),
+      h("td", { class: "wrap", "data-label": "What happened" }, h("div", {}, x.details || h("span", { class: "faint" }, "No details"),
+        x.server ? h("small", { class: "faint" }, " · on " + x.server) : null)),
+      h("td", { "data-label": "By" }, person(x.reporter)),
+      h("td", { title: when(x.at), "data-label": "When" }, ago(x.at)),
+      h("td", { "data-label": "Status" }, h("span", { class: "pill " + st[1] }, st[0]),
+        x.handledBy ? h("small", { class: "faint", title: x.handledAt ? when(x.handledAt) : "" }, " by " + x.handledBy) : null),
+      h("td", { class: "row-actions" }, ...actions));
+    return tr;
+  };
+  const drawTiles = (c) => tiles.replaceChildren(
+    tile("flag", "Open", fmt(c.open), "waiting for staff"),
+    tile("check", "Resolved", fmt(c.resolved), "dealt with"),
+    tile("x", "Dismissed", fmt(c.dismissed), "nothing to do"));
+  const drawChips = () => chips.replaceChildren(...[["open", "Open"], ["resolved", "Resolved"], ["dismissed", "Dismissed"], ["", "All"]]
+    .map(([k, t]) => h("button", { class: "chip", "aria-pressed": String(k === state.status), onclick: () => setStatus(k) }, t)));
+  const pg = pager(body, async (offset) => {
+    const r = await api("admin/reports?" + new URLSearchParams({ ...state, offset }).toString());
+    if (offset === 0) drawTiles(r.counts);
+    return { items: r.items, total: r.total, more: r.more };
+  }, row, { empty: () => h("tr", {}, h("td", { class: "muted", colspan: "7" },
+    state.q ? "No reports match that." : state.status === "open" ? "No open reports. Nice." : "No reports yet.")) });
+  drawChips();
+  let timer;
+  search.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(() => { state.q = search.value.trim(); keep(); pg.reset(); }, 250); });
+  pg.reset();
+  return h("div", {}, tiles, card("Reports", h("p", { class: "muted" }, "Players report each other from the Friends screen on PlebClient (Right Shift > Friends > Report). Staff online with plebio.reports also get them in chat."),
+    h("div", { class: "row" }, search), h("div", { style: "height:10px" }), chips, h("div", { style: "height:10px" }),
+    h("div", { class: "scroll" }, h("table", { class: "pun-table cardrows" }, h("thead", {}, h("tr", {}, h("th", {}, "Player"), h("th", {}, "Reason"), h("th", {}, "What happened"),
+      h("th", {}, "By"), h("th", {}, "When"), h("th", {}, "Status"), h("th", {}, ""))), body)), pg.more));
+}
+
 // ==================== admin: log ====================
 
 async function auditView() {
@@ -2618,6 +2684,7 @@ const VIEWS = {
   server: ["Server info", serverView, "admin"],
   ideas: ["Ideas", ideasView, "admin"],
   punishments: ["Punishments", punishmentsView, "admin"],
+  reports: ["Reports", reportsView, "admin"],
   news: ["News", newsView],
   site: ["Site content", siteView, "owner"],
   publish: ["Publish to shop", publishView, "admin"],
