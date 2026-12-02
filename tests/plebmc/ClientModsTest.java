@@ -358,6 +358,133 @@ public class ClientModsTest {
                                 && Mod.VISUAL.equals(r.particles.category()) && Mod.GAMEPLAY.equals(r.freelook.category()), "categories");
         }
 
+        /** A fake world for the combat tracker: hurtTime and death per entity id. */
+        static final class FakeWorld implements net.plebmc.client.mods.CombatMods.Tracker.Probe {
+                final Map<Integer, Integer> hurt = new HashMap<>();
+                final Map<Integer, Boolean> dead = new HashMap<>();
+
+                @Override
+                public int hurtTime(int id) {
+                        return hurt.containsKey(id) ? hurt.get(id) : -1;
+                }
+
+                @Override
+                public boolean dead(int id) {
+                        return Boolean.TRUE.equals(dead.get(id));
+                }
+        }
+
+        /** Hit color, hit sound, combo counter, kill sound and the Hide HUD options. */
+        static void combat(FakeView v) {
+                ModRegistry r = new ModRegistry();
+                net.plebmc.client.mods.CombatMods.Tracker t = new net.plebmc.client.mods.CombatMods.Tracker();
+                int HIT = net.plebmc.client.mods.CombatMods.Tracker.HIT, KILL = net.plebmc.client.mods.CombatMods.Tracker.KILL;
+                FakeWorld w = new FakeWorld();
+                long now = 1_000_000L;
+                w.hurt.put(7, 0);
+                check(t.tick(w, 0, now) == 0, "nothing tracked, nothing happens");
+                t.attack(7, 0, now);
+                check(t.tick(w, 0, now + 50) == 0, "a swing alone is not a hit");
+                w.hurt.put(7, 10);
+                check(t.tick(w, 0, now + 100) == HIT && t.hitId() == 7, "the target's hurt animation confirms the hit");
+                w.hurt.put(7, 9);
+                check(t.tick(w, 0, now + 150) == 0, "counting down is not a new hit");
+                check(t.combo(now + 150, 3000) == 1, "combo 1");
+                // a second swing while it is still hurt: invulnerable, the server refuses it
+                t.attack(7, 9, now + 200);
+                w.hurt.put(7, 8);
+                check(t.tick(w, 0, now + 250) == 0, "a refused hit doesn't count");
+                w.hurt.put(7, 0);
+                t.tick(w, 0, now + 600);
+                t.attack(7, 0, now + 700);
+                w.hurt.put(7, 10);
+                check(t.tick(w, 0, now + 800) == HIT && t.combo(now + 800, 3000) == 2, "second landed hit: combo 2");
+                check(t.combo(now + 4000, 3000) == 0, "the combo ends after the chosen time");
+                // getting hit ends it
+                w.hurt.put(7, 0);
+                t.tick(w, 0, now + 900);
+                t.attack(7, 0, now + 1000);
+                w.hurt.put(7, 10);
+                t.tick(w, 0, now + 1050);
+                check(t.combo(now + 1050, 3000) == 3, "combo 3");
+                t.tick(w, 10, now + 1100);
+                check(t.combo(now + 1100, 3000) == 0, "you got hit: combo over");
+                // late confirmation (too much ping, or not your hit)
+                w.hurt.put(7, 0);
+                t.tick(w, 0, now + 1200);
+                t.attack(7, 0, now + 1300);
+                w.hurt.put(7, 10);
+                check(t.tick(w, 0, now + 2500) == 0, "a hurt long after the swing is someone else's hit");
+                // kill
+                w.hurt.put(8, 3);
+                t.attack(8, 3, now + 3000);
+                w.hurt.put(8, 10);
+                w.dead.put(8, true);
+                int ev = t.tick(w, 0, now + 3050);
+                check((ev & KILL) != 0 && (ev & HIT) != 0 && t.killId() == 8, "killing blow: hit and kill");
+                check(t.tick(w, 0, now + 3100) == 0, "a kill is reported once");
+                // someone else's kill of a mob you only swung at long ago
+                w.hurt.put(9, 0);
+                t.attack(9, 0, now + 4000);
+                t.tick(w, 0, now + 4050);
+                w.dead.put(9, true);
+                check(t.tick(w, 0, now + 6000) == 0, "you never hurt it: not your kill");
+                // gone from the world: forgotten
+                t.attack(10, 0, now + 7000);
+                check(t.tick(w, 0, now + 7050) == 0, "an entity that left is dropped");
+                t.reset();
+                check(t.combo(now + 7050, 10000) == 0, "reset clears the combo");
+
+                // ---- the mods
+                net.plebmc.client.mods.CombatMods.HitSound hs = r.hitSound;
+                check(r.byId("hit-sound") == hs && !hs.isEnabled() && "random.orb".equals(hs.soundId())
+                                && hs.playsFor(false) && hs.pitch() == 1f, "hit sound defaults");
+                hs.setting("targets").set(0);
+                check(hs.playsFor(true) && !hs.playsFor(false), "players only");
+                hs.setting("sound").set(3);
+                check("note.pling".equals(hs.soundId()), "sound choice");
+                check("random.levelup".equals(r.killSound.soundId()) && Mod.GAMEPLAY.equals(r.killSound.category()), "kill sound default");
+                net.plebmc.client.mods.CombatMods.HitColor hc = r.hitColor;
+                check(hc.flash(true, 0) == null, "hit color off: the game's red");
+                hc.setEnabled(true);
+                float[] f = hc.flash(true, 0);
+                check(f != null && f[0] == 1f && f[1] == 0f && f[3] == 0.3f, "red at 30% by default");
+                hc.setting("color").set(4);
+                hc.setting("strength").set(4);
+                f = hc.flash(false, 0);
+                check(f != null && f[2] > 0.9f && f[3] == 0.75f, "cyan at 75%");
+                hc.setting("targets").set(0);
+                check(hc.flash(false, 0) == null && hc.flash(true, 0) != null, "players only leaves mobs red");
+                check(Mod.VISUAL.equals(hc.category()), "hit color is visual");
+                net.plebmc.client.mods.CombatMods.ComboCounter cc = r.combo;
+                check(Mod.HUD.equals(cc.category()) && cc.hasHud(), "combo counter is a HUD mod");
+                cc.setEnabled(true);
+                net.plebmc.client.mods.CombatMods.TRACKER.reset();
+                check(cc.layout(v, M) == null, "hidden with no combo");
+                check(cc.preview(v, M).texts.get(0).text.equals("Combo: 5"), "editor preview");
+                cc.setting("idle").set(0);
+                check(cc.layout(v, M).texts.get(0).text.equals("Combo: 0"), "shown at 0 when asked");
+                String saved = r.serialize();
+                ModRegistry back = new ModRegistry();
+                MapStore st = new MapStore();
+                st.set(ModRegistry.STORE_KEY, saved);
+                back.load(st);
+                check(back.hitColor.isEnabled() && back.hitColor.setting("color").get() == 4
+                                && back.hitSound.soundId().equals("note.pling"), "combat mods save and load");
+
+                // ---- Hide HUD
+                net.plebmc.client.mods.ClientPrefs p = new net.plebmc.client.mods.ClientPrefs();
+                check(!p.hideHudOn(net.plebmc.client.mods.ClientPrefs.SCREEN_CHAT)
+                                && !p.hideHudOn(net.plebmc.client.mods.ClientPrefs.SCREEN_INVENTORY)
+                                && !p.hideHudOn(net.plebmc.client.mods.ClientPrefs.SCREEN_MENU), "HUD shows everywhere by default");
+                p.hudHideTyping = true;
+                p.hudHideMenus = true;
+                check(p.hideHudOn(net.plebmc.client.mods.ClientPrefs.SCREEN_CHAT)
+                                && !p.hideHudOn(net.plebmc.client.mods.ClientPrefs.SCREEN_INVENTORY)
+                                && p.hideHudOn(net.plebmc.client.mods.ClientPrefs.SCREEN_MENU)
+                                && !p.hideHudOn(net.plebmc.client.mods.ClientPrefs.SCREEN_NONE), "each option hides only its own screens");
+        }
+
         public static void main(String[] args) {
                 PluginChannels.resetAllForTests();
                 Apollo.resetAllForTests();
@@ -791,6 +918,7 @@ public class ClientModsTest {
                 check("You died at X 0, Y 1, Z 2".equals(rx.deathCoords.message(0.1, 1.5, 2.9, 0)), "death message without dimension");
 
                 newBatch(v);
+                combat(v);
 
                 System.out.println("ClientModsTest: " + checks + " checks, failures=" + failures);
                 System.exit(failures > 0 ? 1 : 0);

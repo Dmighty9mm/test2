@@ -73,6 +73,27 @@ public abstract class MixinRendererLivingEntity<T extends EntityLivingBase> exte
 		}
 	}
 
+	@Shadow
+	protected java.nio.FloatBuffer brightnessBuffer;
+
+	/** Hit Color mod: the hurt flash in the player's color and strength instead of the red. */
+	@Inject(method = "setBrightness(Lnet/minecraft/entity/EntityLivingBase;FZ)Z", at = @At(value = "INVOKE", target = "Ljava/nio/FloatBuffer;flip()Ljava/nio/Buffer;"))
+	private void plebmc$hitColor(T entity, float partialTicks, boolean combineTextures,
+			org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable<Boolean> cir) {
+		try {
+			if (entity.hurtTime <= 0 && entity.deathTime <= 0) {
+				return;
+			}
+			float[] hit = net.plebmc.client.hud.PlebTweaks.hitColor(entity);
+			if (hit != null) {
+				this.brightnessBuffer.position(0);
+				this.brightnessBuffer.put(hit[0]).put(hit[1]).put(hit[2]).put(hit[3]);
+			}
+		} catch (Throwable t) {
+			// keep the red
+		}
+	}
+
 	@Inject(method = "rotateCorpse", at = @At("TAIL"))
 	private void plebmc$flip(T entity, float p1, float p2, float p3, CallbackInfo ci) {
 		if (entity.deathTime > 0 || !PlebEntities.flipped(entity)) {

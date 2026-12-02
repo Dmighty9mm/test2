@@ -216,6 +216,8 @@ public final class PlebTweaks {
 			long now = System.currentTimeMillis();
 			attackedId = target.getEntityId();
 			attackedAt = now;
+			net.plebmc.client.mods.CombatMods.TRACKER.attack(target.getEntityId(),
+					target instanceof EntityLivingBase ? ((EntityLivingBase) target).hurtTime : 0, now);
 			MovingObjectPosition hit = mc.objectMouseOver;
 			Entity cam = mc.getRenderViewEntity();
 			if (hit != null && hit.hitVec != null && cam != null) {
@@ -230,6 +232,65 @@ public final class PlebTweaks {
 			}
 		} catch (Throwable t) {
 			// an attack must never fail on this
+		}
+	}
+
+	// ==================== hit color, hit sound, combo, kill sound ====================
+
+	private static final net.plebmc.client.mods.CombatMods.Tracker.Probe PROBE = new net.plebmc.client.mods.CombatMods.Tracker.Probe() {
+		@Override
+		public int hurtTime(int id) {
+			Entity e = Minecraft.getMinecraft().theWorld.getEntityByID(id);
+			return e instanceof EntityLivingBase ? ((EntityLivingBase) e).hurtTime : -1;
+		}
+
+		@Override
+		public boolean dead(int id) {
+			Entity e = Minecraft.getMinecraft().theWorld.getEntityByID(id);
+			return e instanceof EntityLivingBase
+					&& (((EntityLivingBase) e).getHealth() <= 0f || ((EntityLivingBase) e).deathTime > 0);
+		}
+	};
+
+	/** Every game tick in a world: which of your hits landed or killed, and their sounds. */
+	public static void combatTick() {
+		try {
+			Minecraft mc = Minecraft.getMinecraft();
+			net.plebmc.client.mods.CombatMods.Tracker tr = net.plebmc.client.mods.CombatMods.TRACKER;
+			if (mc.theWorld == null || mc.thePlayer == null) {
+				tr.reset();
+				return;
+			}
+			int ev = tr.tick(PROBE, mc.thePlayer.hurtTime, System.currentTimeMillis());
+			if ((ev & net.plebmc.client.mods.CombatMods.Tracker.KILL) != 0) {
+				play(mods().killSound, tr.killId());
+			} else if ((ev & net.plebmc.client.mods.CombatMods.Tracker.HIT) != 0) {
+				play(mods().hitSound, tr.hitId()); // a killing blow plays only the kill sound
+			}
+		} catch (Throwable t) {
+			// a tick must never break on this
+		}
+	}
+
+	private static void play(net.plebmc.client.mods.CombatMods.SoundMod m, int entityId) {
+		Minecraft mc = Minecraft.getMinecraft();
+		Entity e = mc.theWorld.getEntityByID(entityId);
+		if (!m.isActive() || !m.playsFor(e instanceof net.minecraft.entity.player.EntityPlayer)) {
+			return;
+		}
+		Entity me = mc.thePlayer;
+		mc.theWorld.playSound(me.posX, me.posY + me.getEyeHeight(), me.posZ, m.soundId(), m.volume(), m.pitch(), false);
+	}
+
+	/**
+	 * RendererLivingEntity.setBrightness, for a hurt (or dying) entity: the
+	 * Hit Color mod's {r, g, b, strength}, or null for the game's red.
+	 */
+	public static float[] hitColor(EntityLivingBase e) {
+		try {
+			return mods().hitColor.flash(e instanceof net.minecraft.entity.player.EntityPlayer, System.currentTimeMillis());
+		} catch (Throwable t) {
+			return null;
 		}
 	}
 
