@@ -26,6 +26,7 @@ Part 3 is the developer reference (code layout, hooks, protocols, tests).
   - [FPS Boost and resolution](#fps-boost-and-resolution)
   - [PlebMc Coins, the shop and quests](#plebmc-coins-the-shop-and-quests)
   - [Cosmetics: hats and HD cloaks](#cosmetics-hats-and-hd-cloaks)
+  - [Friends](#friends)
   - [Website login (plebmc.top)](#website-login-plebmctop)
   - [Owner admin menu](#owner-admin-menu)
   - [Account security on a cracked server](#account-security-on-a-cracked-server)
@@ -140,6 +141,7 @@ screen; nothing is crammed into one giant menu.
 | **Shop** | Cosmetics only. Collection tabs (PlebMc, Partners, or what the server sends), Hats and Cloaks tabs, an Owned tab, item cards with 3D hat thumbnails or the cloak's own art, price and Owned / Equipped / Exclusive badges, pages, and your player on the left (drag or arrow keys to spin; offline it wears your own skin). Picking a card tries it on (only you see it). Buy, Equip and Unequip go to the server. |
 | **Quests** | All / General / PlebNite with done/total counts and a dot for new quests. Daily and Weekly sections with reset timers, progress bars, rewards, compact "claimed" rows for finished quests, and the daily login row with streak pips. |
 | **HUD** | The HUD editor (see below). |
+| **Friends** | Friends, requests, recently played with, the friend activity feed, blocked players and friend settings. See [Friends](#friends). The door shows a count when requests or invites are waiting. |
 | **Account** | plebmc.top login: status, website name and ranks, log in with a code, log out. With PR #9: Sign in to your PlebMc account. |
 | **Admin** | Only for website Owners (see [Owner admin menu](#owner-admin-menu)). |
 | **Settings** | Interface (accent color, menu background, window style, animations, click sounds), Title screen, Notifications, HUD (text shadow, brackets, bold/italic), Performance (resolution, FPS Boost, FPS counter), Behavior (what Right Shift opens, RGB text colors, Clean holograms, Custom item models), Developer (Apollo debug, item NBT log), and export/import of every setting through the clipboard (never the login). |
@@ -461,6 +463,41 @@ model `.json` works too (add `texture: 'hats/myhat.png'`). Rotated cubes and gro
 `king_crown.bbmodel` ships as an example (commented out in the default config). Players get
 changes the next time the shop is sent to them; nothing needs rebuilding. The Hat Maker web
 tool makes `.bbmodel` hats without Blockbench.
+
+## Friends
+
+**Right Shift > Friends** (PlebClient 1.2). Friends live in PlebioAPI on the proxy, so they work on every server
+behind it and on every PlebClient (browser, Windows, Forge). Players on other clients use `/friend`.
+
+| Tab | What it does |
+|---|---|
+| **Friends** | Every friend with a green dot when online, the server they're on, or "Seen 3h ago on plebnite". Favorites (gold star) come first, then who's online. Search by name, note or group, and show All, Online, Favorites or one of your groups. A Join button on the row when you may join them. |
+| **Requests** | Type a name to search everyone who has played on the network (Enter sends a request to exactly that name). Server invites with Join and time left, friend requests with Accept and Decline, and the requests you sent with Cancel. |
+| **Recent** | Recently played with: players who were on the same server as you (servers of up to 40 players, so a busy lobby doesn't count), with when and where, and an Add button. |
+| **Activity** | Your friends' feed: came online, went offline, joined a server, became friends with someone, won a match, finished a quest. |
+| **Blocked** | Blocked players, with Unblock. |
+| **Settings** | Friend requests on or off; show my server to friends; who can join my server without an invite (all friends, my favorites, nobody); online popups (all friends, favorites only, off). |
+
+Pick anyone in a list to see their **profile preview** on the right: online status and server or last seen, friends
+since, mutual friends, what they wear, their latest activity. For a friend: **Favorite**, a private **note** (Enter
+saves; only you see it), a **group** (pick one, or type a name in New and press + to make one; up to 8 groups),
+**Invite** (they get a popup and can Join your server for 5 minutes, whatever their settings say about yours),
+**Join** (when they allow it), **Remove** (click twice). For anyone: **Add friend**, **Block** (click twice: removes
+the friendship and requests, and they can't add, invite, join or find you; they are never told), **Report** (pick a
+reason and say what happened; staff get it).
+
+**Popups.** A friend request, an accepted request, a friend coming online or leaving (by your Online popups setting),
+and server invites. Players on other clients get these as chat lines.
+
+**On a cracked server** the lists only show once you've signed in to your PlebMc account (or `/login` with nLogin), so
+nobody can join with your name and read your notes or change your friends.
+
+**Reports** go to `plugins/PlebioAPI/reports.log`, to the panel's **Admin > Reports** page (with accounts on) and, as a
+chat line, to staff online with `plebio.reports` or `plebshop.admin`. One report a minute per player, and the same
+player once every 10 minutes.
+
+`/friend` (or `/friends`): `add`, `accept`, `deny`, `remove`, `list`, `join`, `invite`, `block`, `unblock`. Settings
+are under `friends:` in PlebioAPI's `config.yml` (on/off, list size, invite time, recently-played size, popup texts).
 
 ## Website login (plebmc.top)
 
@@ -941,6 +978,24 @@ Cosmetics (hats and cloaks) are bought with the server's coins (on PlebMc: PlebM
 **PlebMc account sign-in (the panel).** On join the client sends `{"type":"signin"}`; the server answers `{"type":"signin","enabled":true,"panel":"https://plebmc.top","known":true,"exists":true,"signedIn":false,"locked":false,"name":"Owner","role":"player","kickIn":88}`. The client signs in with `{"type":"signin","password":"...","remember":true}`, with a saved token `{"type":"signin","token":"..."}`, or makes an account with `{"type":"signin","register":true,"password":"...","remember":true}`. Answers are the same status plus `ok`, `message`, and `token` (keep it, only sent with `remember`) or `forget:true` (drop the saved token). `{"type":"signout","token":"..."}` signs out and revokes the token. While accounts are on, `buy`, `equip`, `link`, `logout` and `admin` are refused until `signedIn`. The proxy talks to the panel on `/api/server/*` with the server key (see `panel/app.py`).
 
 **Start screen (client sign-in).** The client opens on `LoginGateScreen` until it is signed in or the player picks Guest (`account.guest` in local storage; a guest never sends anything on `plebmc:shop`, so the proxy doesn't count them as a PlebClient player). To sign in, `LoginGateScreen` posts to the panel's `/api/client/login` or `/api/client/register` (`{"name","password"}`, plain `text/plain` POST, CORS open, no cookies) and keeps the returned token in local storage (`account.name`, `account.token`). On start it re-checks it with `/api/client/check`; `/api/client/logout` revokes it. The username is forced to the account's name, and the same token is sent as the in-game `signin` token on join. Coins, quests and login rewards are only for players on the PlebMc client (`plebclient-only` in PlebioAPI).
+
+**Friends.** Client to server: `{"type":"friends","action":"open"}` (sent on join too), and actions with the other
+player as `"uuid"` (or `"name"` for `add`): `add`, `accept`, `decline`, `cancel`, `remove`, `favorite` (`"on":true|false`),
+`note` (`"text"`, 100 chars), `group` (`"group"`, "" for none; a new name makes the group), `group-create`,
+`group-delete` (`"group"`), `block`, `unblock`, `report` (`"reason"`: cheating, chat, griefing, name, skin, teaming or
+other; `"details"`, 200 chars), `invite`, `join`, `search` (`"query"`), `profile`, and `settings` (`"requests"`,
+`"showServer"` booleans, `"join"`: friends|favorites|nobody, `"alerts"`: all|favorites|off). Everything needs a signed-in
+player; before that the answer is `{"type":"friends","enabled":true,"locked":true}`.
+
+Server to client, always `{"type":"friends",...}`, every field optional: `enabled`, `locked`, `friends`, `incoming`,
+`outgoing`, `invites`, `recent`, `blocked`, `feed` (lists of players), `groups`, `reasons`, `max`, `settings`, `search` with
+`query`, `profile` (one player or null), `friend` (one friend changed: online, offline, switched server), and `ok` with
+`message` after an action. A player: `{"uuid","name","online","server","lastServer","seenAgo","since","favorite","note","group","client","canJoin"}`
+(times in seconds ago, so client and proxy clocks don't matter); requests and recent add `ago`, invites `expiresIn`,
+search and profile add `friend`, `pending`, `incoming`, `blocked`, and a profile adds `mutual`, `mutualNames`,
+`friendCount`, `wearing`, `latest`, `latestAgo`. A feed entry: `{"uuid","name","kind","text","server","ago"}`. The proxy
+keeps it all in `plugins/PlebioAPI/friends.yml` (see `Friends.java`, `FriendStore.java`; client:
+`cosmetics/FriendList.java`, `hud/FriendsScreen.java`). Reports go to the panel on `/api/server/report`.
 
 Catalog items that are never sold (given by staff or events) carry `"forSale":false` (and, for older clients, a price nobody can reach); the shop shows them as Exclusive.
 

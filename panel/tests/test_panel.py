@@ -614,6 +614,35 @@ class PanelLogic(unittest.TestCase):
         self.clock.t += 600
         self.assertFalse(self.p.punishments_page()["source"]["connected"])
 
+    def test_player_reports(self):
+        mod = {"name": "Mod", "role": "admin"}
+        self.assertEqual(self.p.reports_page()["counts"], {"open": 0, "resolved": 0, "dismissed": 0})
+        r1 = self.p.report_add({"reporter": "U-A", "reporterName": "Alice", "target": "U-C", "targetName": "Cheater",
+                                "reason": "cheating", "details": "flying around 100%", "server": "plebnite"})["id"]
+        self.p.report_add({"reporterName": "Bob", "targetName": "Cheater", "reason": "nonsense"})
+        self.p.report_add({"reporterName": "Bob", "targetName": "Rude", "reason": "chat", "details": "x" * 900})
+        with self.assertRaises(app.ApiError):
+            self.p.report_add({"reporterName": "Bob", "reason": "chat"})
+        page = self.p.reports_page(status="open")
+        self.assertEqual([(i["target"], i["reason"]) for i in page["items"]], [("Rude", "chat"), ("Cheater", "other"), ("Cheater", "cheating")])
+        self.assertEqual(len(page["items"][0]["details"]), 500)
+        self.assertEqual(page["items"][2]["against"], 2)
+        self.assertEqual(page["items"][2]["targetUuid"], "u-c")
+        self.assertEqual([i["target"] for i in self.p.reports_page(q="100%")["items"]], ["Cheater"])
+        self.assertEqual([i["reporter"] for i in self.p.reports_page(q="cheating")["items"]], ["Alice"])
+        self.p.report_set(mod, {"id": r1, "status": "resolved"})
+        page = self.p.reports_page(status="resolved")
+        self.assertEqual([(i["id"], i["handledBy"]) for i in page["items"]], [(r1, "Mod")])
+        self.assertEqual(page["counts"], {"open": 2, "resolved": 1, "dismissed": 0})
+        self.assertEqual(self.p.reports_page(status="open")["items"][1]["against"], 1)
+        self.p.report_set(mod, {"id": r1, "status": "open"})
+        self.assertEqual(self.p.reports_page(status="open")["total"], 3)
+        with self.assertRaises(app.ApiError):
+            self.p.report_set(mod, {"id": r1, "status": "deleted"})
+        with self.assertRaises(app.ApiError):
+            self.p.report_set(mod, {"id": 999, "status": "resolved"})
+        self.assertIn("report #%d" % r1, self.p.audit_page()["audit"][0]["detail"])
+
     def test_client_comparison(self):
         owner = {"name": "Boss", "role": "owner"}
         c = self.p.site_content()
@@ -1264,6 +1293,14 @@ class PanelHttp(unittest.TestCase):
         s, _, _ = self.call("/static/../app.py")
         self.assertEqual(s, 404)
 
+
+    def test_reports_come_from_the_proxy(self):
+        s, b, _ = self.server("report", {"reporterName": "Alice", "targetName": "Cheater", "reason": "cheating"})
+        self.assertEqual((s, b["ok"]), (200, True))
+        s, _, _ = self.call("/api/server/report", {"targetName": "X"}, headers={"Authorization": "Bearer nope"})
+        self.assertEqual(s, 401)
+        s, _, _ = self.call("/api/admin/reports")
+        self.assertEqual(s, 401)
 
     def test_punishments_are_for_admins(self):
         s, _, _ = self.call("/api/admin/punishments")
