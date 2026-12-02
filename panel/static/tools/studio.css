@@ -162,3 +162,17 @@ label.t input { width: 16px; height: 16px; }
 .hud-bar .row > select { flex: none; width: auto; }
 .hud-layer-name .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #a855f7; margin-left: 7px; vertical-align: middle; flex: none; }
 @media (max-width: 760px) { .hud-bar .row { flex-wrap: wrap; } .hud-bar .row > select { flex: 1 1 100%; } }
+.st-profiles { display: grid; gap: 12px; }
+.st-profiles > .row > input { max-width: 340px; }
+.st-profile { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); }
+.st-profile-pic { padding: 0; border-radius: 8px; overflow: hidden; border: 1px solid var(--line2); }
+.st-profile-pic canvas { display: block; width: 140px; height: auto; }
+.st-profile-b { display: grid; gap: 4px; min-width: 0; }
+.hud-check { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 12px; font-size: 13px; }
+.hud-check summary { cursor: pointer; font-weight: 600; }
+.hud-check.ok summary { color: var(--good); }
+.hud-check.warn summary { color: var(--warn); }
+.hud-check ul { margin: 8px 0 2px; padding-left: 18px; display: grid; gap: 3px; }
+.hud-check .linkish { font-size: 13px; text-align: left; white-space: normal; }
+.st-profile-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; }
+.st-profile .row.tight { flex-wrap: wrap; }

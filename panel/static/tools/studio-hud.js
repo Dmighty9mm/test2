@@ -51,7 +51,7 @@
     redoStack = []; lastSnap = now;
     persist();
   }
-  function persist() { S.store.set("hud.current", L); S.store.set("hud.view", V); S.changed("hud"); updateButtons(); }
+  function persist() { S.store.set("hud.current", L); S.store.set("hud.view", V); S.changed("hud"); updateButtons(); drawCheck(); }
   function undo() { if (!undoStack.length) return; redoStack.push(snap()); L = JSON.parse(undoStack.pop()); lastSnap = snap(); persist(); refresh(); }
   function redo() { if (!redoStack.length) return; undoStack.push(snap()); L = JSON.parse(redoStack.pop()); lastSnap = snap(); persist(); refresh(); }
 
@@ -307,6 +307,7 @@
   const tip = h("div", { class: "hud-tip", hidden: true });
   stage.append(tip);
   const readout = h("div", { class: "hud-readout", role: "status" });
+  const checkBox = h("details", { class: "hud-check" });
   const layersList = h("div", { class: "hud-layers-list" });
   const layerSearch = h("input", { type: "search", placeholder: "Find an element", "aria-label": "Find an element" });
   const inspector = h("div", { class: "hud-insp" });
@@ -341,7 +342,7 @@
       h("div", { class: "row tight" }, selScene, selScreen)),
     h("div", { class: "hud-bench" },
       h("aside", { class: "hud-layers" }, h("div", { class: "hud-panel-h" }, h("b", {}, "Elements"), h("span", { class: "muted", id: "hudCount" })), layerSearch, layersList),
-      h("div", { class: "hud-center" }, stage, readout,
+      h("div", { class: "hud-center" }, stage, readout, checkBox,
         h("p", { class: "keys" }, h("kbd", {}, "Drag"), " move · ", h("kbd", {}, "Shift"), "-click to pick several · drag empty space to box-select · ",
           h("kbd", {}, "←↑→↓"), " nudge (", h("kbd", {}, "Shift"), " 10) · ", h("kbd", {}, "Alt"), " no snapping · ", h("kbd", {}, "Del"), " turn off · ",
           h("kbd", {}, "Ctrl"), "+", h("kbd", {}, "Z"), " undo · ", h("kbd", {}, "Ctrl"), "+", h("kbd", {}, "A"), " select all")),
@@ -696,11 +697,11 @@
   };
   const PRESETS = [
     ["PlebClient default", "What a new player gets", () => defLayout()],
-    ["PvP", "Keystrokes and CPS by your hotbar, armor and potions on the left, reach", P({ els: {
-      fps: { x: 0.005, y: 0.01 }, ping: { x: 0.005, y: 0.055 }, cps: { x: 0.69, y: 1 }, keystrokes: { x: 0.69, y: 0.62 }, "reach-display": { x: 0.27, y: 1, bg: 1 },
+    ["PvP", "Keystrokes and CPS bottom right, armor and potions on the left, reach under your FPS", P({ els: {
+      fps: { x: 0.005, y: 0.01 }, ping: { x: 0.005, y: 0.06 }, "reach-display": { x: 0.005, y: 0.11 }, cps: { x: 1, y: 1 }, keystrokes: { x: 1, y: 0.55 },
       armorstatus: { x: 0.005, y: 1 }, "potion-effects": { x: 0.005, y: 0.3 }, stopwatch: { x: 0.5, y: 0.01 } } })],
-    ["PlebNite", "Compass and storm up top, squad on the right, supplies by your hotbar", P({ els: {
-      compass: { x: 0.5, y: 0.01 }, storm: { x: 0.5, y: 0.09 }, stopwatch: { x: 0.5, y: 0.15 }, "squad-hud": { x: 1, y: 0.3 }, supplies: { x: 0.7, y: 1 },
+    ["PlebNite", "Compass and storm up top, squad on the right, supplies in the corner", P({ els: {
+      compass: { x: 0.5, y: 0.01 }, storm: { x: 0.5, y: 0.09 }, stopwatch: { x: 0.5, y: 0.15 }, "squad-hud": { x: 1, y: 0.3 }, supplies: { x: 1, y: 1 },
       fps: { x: 0.005, y: 0.01, scale: 1 }, ping: { x: 0.005, y: 0.045, scale: 1 }, armorstatus: { x: 0.005, y: 1 } } })],
     ["Minimal", "FPS and coordinates on one line, small, no boxes", P({ els: {
       fps: { x: 0.005, y: 0.01, scale: 1, bg: 0 }, coordinates: { x: 0.005, y: 0.045, scale: 1, bg: 0, extra: { compact: 1 } } }, prefs: { hudShadow: true } })],
@@ -798,10 +799,49 @@
   }
   function openPaste() { if (window.StudioShell) window.StudioShell.openPaste(); }
 
+  // ---------- layout check: what will look wrong in game, on any screen size ----------
+  // boxes that only share their edge pixel (like PlebClient's own FPS and CPS) don't count
+  const overlap = (a, b) => a.x < b.x + b.w - 1 && a.x + a.w - 1 > b.x && a.y < b.y + b.h - 1 && a.y + a.h - 1 > b.y;
+  function vanillaZones(W, H) {
+    const cx = Math.floor(W / 2), cy = Math.floor(H / 2);
+    return [["the hotbar and health", { x: cx - 91, y: H - 49, w: 182, h: 49 }], ["the crosshair", { x: cx - 6, y: cy - 6, w: 13, h: 13 }]];
+  }
+  function problems() {
+    const out = [], seen = new Set();
+    const add = (key, text, ids, screen) => { if (seen.has(key)) return; seen.add(key); out.push({ text, ids, screen }); };
+    SCREENS.forEach(([name, W, H], si) => {
+      const bs = order().map((id) => place(id, W, H));
+      for (let i = 0; i < bs.length; i++) {
+        for (let j = i + 1; j < bs.length; j++) if (overlap(bs[i], bs[j])) {
+          const a = HUD_BY_ID[bs[i].id].name, b = HUD_BY_ID[bs[j].id].name;
+          add("o:" + bs[i].id + bs[j].id, a + " and " + b + " overlap", [bs[i].id, bs[j].id], si);
+        }
+        for (const [what, z] of vanillaZones(W, H)) if (overlap(bs[i], z)) add("v:" + bs[i].id + what, HUD_BY_ID[bs[i].id].name + " covers " + what, [bs[i].id], si);
+      }
+    });
+    for (const id of order()) {
+      if (L.els[id].scale === 0 && (HUD_BY_ID[id].colorable || sampleLines(id, L.els[id]))) add("s:" + id, HUD_BY_ID[id].name + " is at 50%: hard to read at GUI Auto", [id], null);
+      if (L.els[id].bg === 0 && !L.prefs.hudShadow) add("b:" + id, HUD_BY_ID[id].name + " has no box and no text shadow: hard to read on bright ground", [id], null);
+    }
+    return out;
+  }
+  function drawCheck() {
+    const ps = problems();
+    const open = checkBox.open;
+    checkBox.className = "hud-check " + (ps.length ? "warn" : "ok");
+    checkBox.replaceChildren(
+      h("summary", {}, ps.length ? ps.length + (ps.length === 1 ? " thing to look at" : " things to look at") + " (checked on all " + SCREENS.length + " screen sizes)" : "Layout check: nothing overlaps on any screen size"),
+      ps.length ? h("ul", {}, ...ps.slice(0, 30).map((p) => h("li", {}, h("button", { class: "linkish", onclick: () => {
+        sel = new Set(p.ids); if (p.screen != null && p.screen !== V.screen) { V.screen = p.screen; selScreen.value = p.screen; persist(); fit(); }
+        V.tab = "element"; refreshPanels(); draw(); cv.focus();
+      } }, p.text), p.screen != null && p.screen !== V.screen ? h("small", { class: "faint" }, " on " + SCREENS[p.screen][0]) : null))) : null);
+    checkBox.open = open;
+  }
+
   // ---------- refresh ----------
   function updateButtons() { btnUndo.disabled = !undoStack.length; btnRedo.disabled = !redoStack.length; }
   function refreshPanels() { drawLayers(); drawInspector(); }
-  function refresh() { refreshPanels(); draw(); updateButtons(); }
+  function refresh() { refreshPanels(); draw(); updateButtons(); drawCheck(); }
 
   S.on((what) => { if (what === "look" || what === "show:hud") { if (what === "show:hud") fit(); else draw(); } });
   S.register("hud", {
@@ -809,8 +849,13 @@
     code, load,
     summary: () => order().length + " elements on",
     thumb: () => thumb(JSON.parse(snap()), 2, 0),
+    smallThumb: (state) => thumb(state),
+    snapshot: () => JSON.parse(snap()),
+    codeOf(state) { const keep = L; L = normalize(state); try { return code(); } finally { L = keep; } },
+    restore(state) { L = normalize(JSON.parse(JSON.stringify(state))); sel = new Set(); commit(); refresh(); },
   });
   updateButtons();
+  drawCheck();
   refreshPanels();
   if (document.fonts) document.fonts.ready.then(() => draw());
 })();

@@ -633,7 +633,15 @@ page with a sidebar:
 - **Hats, Wings, Cloaks** (admins): the Cosmetic Maker and Cloak Maker, kept loaded while you switch
   tools. Everyone else sees what they are and a link to the shop.
 
-**Export all** builds one code with the Look and the HUD layout for Settings > Import all.
+- **Layout check** (under the HUD Designer's screen): lists elements that overlap each other, cover
+  the hotbar and health or the crosshair on any of the 9 screen sizes, or will be hard to read (50%
+  size, or no box and no shadow). Click a line to pick those elements on that screen.
+- **Profiles** (Overview): save your Look and HUD layout together (PvP, Building...), switch in one
+  click, update, or copy a link to one.
+
+**Export all** builds one code with the Look and the HUD layout for Settings > Import all. **Copy
+share link** puts the code, deflated, in a `?share=` link; opening it asks before loading anything.
+Nothing is uploaded.
 **Start from my settings** loads a code from PlebClient's Export all into both tools. The makers
 may be framed by the panel's own pages only (`X-Frame-Options: SAMEORIGIN` on `hat.html` and
 `cloak.html`, `DENY` everywhere else). No client change was needed: Import all already merges mod

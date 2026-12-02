@@ -207,6 +207,19 @@
 
   S.register("look", {
     title: "Look",
+    snapshot: () => { save(); return JSON.parse(JSON.stringify(st)); },
+    codeOf(state) {
+      const keepSt = st, keepT = [...touched];
+      st = Object.assign(fresh(), state); st.x = Object.assign(fresh().x, state.x); st.prefs = Object.assign(fresh().prefs, state.prefs); st.mods = Object.assign(fresh().mods, state.mods);
+      touched.clear(); for (const k of state.touched || []) touched.add(k);
+      try { return code(); } finally { st = keepSt; touched.clear(); for (const k of keepT) touched.add(k); }
+    },
+    restore(state) {
+      const f = fresh(), o = JSON.parse(JSON.stringify(state || {}));
+      st = Object.assign(f, o); st.x = Object.assign(fresh().x, o.x); st.prefs = Object.assign(fresh().prefs, o.prefs); st.mods = Object.assign(fresh().mods, o.mods);
+      touched.clear(); for (const k of st.touched || []) touched.add(k);
+      sync(); changed();
+    },
     code,
     accent: accentHex,
     summary: () => (touched.size ? touched.size + " changed" : null),
