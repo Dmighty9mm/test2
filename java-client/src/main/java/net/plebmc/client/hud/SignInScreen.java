@@ -293,7 +293,11 @@ public final class SignInScreen extends PlebScreen {
 
 	private void center(String icon, String title, String text, int y) {
 		int cx = wx + ww / 2;
-		Ui.icon(icon, cx - 13, y + 6, 3, Ui.alpha(Ui.accent(), 0x90));
+		if ("clock".equals(icon)) {
+			Loading.spinner(cx, y + 18, 10, Ui.accent()); // still waiting on the server
+		} else {
+			Ui.icon(icon, cx - 13, y + 6, 3, Ui.alpha(Ui.accent(), 0x90));
+		}
 		Ui.centered(title, cx, y + 40, Ui.TEXT);
 		java.util.List<String> lines = Ui.wrap(text, ww - 60);
 		for (int i = 0; i < lines.size(); i++) {

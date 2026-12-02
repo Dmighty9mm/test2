@@ -155,6 +155,12 @@ public final class LauncherScreen extends PlebScreen {
 		return ClientPrefs.get().animations;
 	}
 
+	/** This screen opens and closes with its own animation, so the shared menu transition stays off here. */
+	@Override
+	protected float opened() {
+		return 1f;
+	}
+
 	private static float clamp01(float v) {
 		return v < 0f ? 0f : v > 1f ? 1f : v;
 	}

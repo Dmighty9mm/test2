@@ -150,6 +150,10 @@ public final class QuestsScreen extends PlebScreen {
 			return;
 		}
 		List<Cosmetics.Quest> all = Cosmetics.quests(category);
+		if (all.isEmpty() && Cosmetics.questCategories().isEmpty()) {
+			Loading.page(listX, listY, listW, listH, "Loading quests...");
+			return;
+		}
 		if (all.isEmpty()) {
 			empty(c == null ? "quests" : c.icon, Cosmetics.questCategories().isEmpty() ? "Loading quests..." : "No quests here right now",
 					"New quests come with the next daily reset.");

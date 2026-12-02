@@ -135,8 +135,16 @@ public final class SettingsScreen extends PlebScreen {
 					() -> ClientPrefs.BACKDROPS[pr.backdrop], saved(() -> pr.backdrop = wrap(pr.backdrop + 1, ClientPrefs.BACKDROPS.length)),
 					saved(() -> pr.backdrop = wrap(pr.backdrop - 1, ClientPrefs.BACKDROPS.length))), clip);
 			y += step;
-			add(toggle("Animations", "Menus slide in and hovers fade. Turn off to reduce motion.", lx, y, lw, h,
+			add(toggle("Animations", "Menu transitions, loading animations and hover fades. Turn off to reduce motion.", lx, y, lw, h,
 					() -> pr.animations, saved(() -> pr.animations = !pr.animations)), clip);
+			y += step;
+			add(choice("Menu transition", "How menus come in and go out: slide up, slide sideways, zoom or fade", lx, y, lw, h,
+					() -> ClientPrefs.TRANSITIONS[pr.menuTransition],
+					saved(() -> pr.menuTransition = wrap(pr.menuTransition + 1, ClientPrefs.TRANSITIONS.length)),
+					saved(() -> pr.menuTransition = wrap(pr.menuTransition - 1, ClientPrefs.TRANSITIONS.length))), clip);
+			y += step;
+			add(toggle("Smooth scrolling", "Lists glide, speed up when you spin the wheel fast and bounce at the ends", lx, y, lw, h,
+					() -> pr.smoothScroll, saved(() -> pr.smoothScroll = !pr.smoothScroll)), clip);
 			y += step;
 			add(toggle("PlebClient menus", "The PlebClient look on the title screen and every Minecraft menu", lx, y, lw, h,
 					() -> pr.modernMenus, saved(() -> pr.modernMenus = !pr.modernMenus)), clip);
