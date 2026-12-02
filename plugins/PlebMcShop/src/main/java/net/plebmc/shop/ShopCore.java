@@ -129,7 +129,71 @@ final class ShopCore {
 		this.net = net;
 		this.store = store;
 		this.log = log;
+		friends = new Friends(net, friendHost(), new FriendStore(null, log), config, log);
 		load(config);
+	}
+
+	/** The friends system (friends.yml; in memory until the proxy plugin gives it a file). */
+	Friends friends;
+
+	/** Keeps friends in this file (the proxy plugin calls it once at start). */
+	synchronized void friendStore(FriendStore fs) {
+		Friends f = new Friends(net, friendHost(), fs, config, log);
+		f.reports = friends.reports;
+		friends = f;
+	}
+
+	private Friends.Host friendHost() {
+		return new Friends.Host() {
+			@Override
+			public boolean client(UUID p) {
+				return clients.contains(p);
+			}
+
+			@Override
+			public void send(UUID p, Map<String, Object> m) {
+				ShopCore.this.send(p, m);
+			}
+
+			@Override
+			public void popup(UUID p, String title, String message) {
+				ShopCore.this.notify(p, title, message);
+			}
+
+			@Override
+			public String name(UUID p) {
+				String n = net.name(p);
+				if (n != null) {
+					return n;
+				}
+				Store.Data d = store.peek(p);
+				return d == null || d.name.isEmpty() ? null : d.name;
+			}
+
+			@Override
+			public long seen(UUID p) {
+				Store.Data d = store.peek(p);
+				return d == null ? 0 : d.seen;
+			}
+
+			@Override
+			public Map<String, String> wearing(UUID p) {
+				Map<String, String> out = new LinkedHashMap<>();
+				Store.Data d = store.peek(p);
+				if (d != null) {
+					for (Map.Entry<String, String> e : d.equipped.entrySet()) {
+						Catalog.Item it = catalog.get(e.getValue());
+						out.put(e.getKey(), it == null ? e.getValue() : plain(it.name));
+					}
+				}
+				return out;
+			}
+
+			@Override
+			public List<UUID> known() {
+				return store.ids();
+			}
+		};
 	}
 
 	synchronized void load(Cfg cfg) {
@@ -150,6 +214,9 @@ final class ShopCore {
 			voteUrl = VOTE_PAGE; // the old default was one hardcoded site
 		}
 		prefix = color(cfg.str("messages.prefix", "&8[&b&lPlebMc&8] &7"));
+		if (friends != null) {
+			friends.load(cfg);
+		}
 		hiddenWorlds.clear();
 		for (String w : cfg.list("hidden-in-worlds")) {
 			hiddenWorlds.add(w.toLowerCase(Locale.ROOT));
@@ -244,6 +311,7 @@ final class ShopCore {
 		if (firstJoin) {
 			sendAccount(p, null, true);
 		}
+		friends.connected(p, from, firstJoin);
 	}
 
 	/** The daily login reward and the login quest. */
@@ -285,11 +353,13 @@ final class ShopCore {
 		Map<String, Object> gone = new LinkedHashMap<>();
 		gone.put(p.toString(), null);
 		broadcast(playersMessage(gone, false), server, p);
+		friends.quit(p, server);
 	}
 
 	/** Every minute: playtime coins, and "play" quests in the categories covering the player's server. */
 	synchronized void minute() {
 		long now = net.now();
+		friends.minute();
 		for (UUID p : net.online()) {
 			Store.Data on = store.peek(p);
 			if (on != null) {
@@ -325,6 +395,7 @@ final class ShopCore {
 			}
 			return; // a server no quest category covers: nothing counts there
 		}
+		friends.progress(p, server, type.toLowerCase(Locale.ROOT));
 		if (!earns(p)) {
 			return; // not on the PlebMc client
 		}
@@ -366,15 +437,18 @@ final class ShopCore {
 
 	synchronized void saveIfDirty() {
 		store.saveIfDirty();
+		friends.store.saveIfDirty();
 	}
 
 	synchronized void save() {
 		store.save();
+		friends.store.save();
 	}
 
 	private void completed(UUID p, List<Quests.Quest> done) {
 		for (Quests.Quest q : done) {
 			log.info(net.name(p) + " finished quest " + q.id + " (+" + q.reward + ")");
+			friends.quest(p, q.name);
 			notify(p, msg("quest-title", "&aQuest complete!"), msg("quest-message", "%quest%: +%coins% %currency%")
 					.replace("%quest%", plain(q.name)).replace("%coins%", fmt(q.reward)));
 		}
@@ -425,6 +499,22 @@ final class ShopCore {
 				r.put("type", "signin");
 				r.put("enabled", false);
 				send(p, r);
+			}
+			return;
+		}
+		if ("friends".equals(type)) {
+			if (!net.authenticated(p)) {
+				// on a cracked server the name alone proves nothing: no friends list until signed in
+				Map<String, Object> r = new LinkedHashMap<>();
+				r.put("type", "friends");
+				r.put("enabled", friends.enabled);
+				r.put("locked", true);
+				send(p, r);
+			} else if (!"open".equals(m.get("action")) && m.get("action") != null && !"search".equals(m.get("action"))
+					&& !"profile".equals(m.get("action")) && !cooldown(p)) {
+				return; // a double click
+			} else {
+				friends.fromClient(p, m);
 			}
 			return;
 		}
@@ -483,6 +573,27 @@ final class ShopCore {
 	/** The player just logged in (or out) with the login plugin: resend their account and admin flag. */
 	synchronized void authChanged(UUID p) {
 		sendAccount(p, null, true);
+		if (clients.contains(p) && net.authenticated(p)) {
+			friends.sendAll(p); // signed in: the Friends screen unlocks
+		}
+	}
+
+	/** /friend from a player on any client. */
+	synchronized String friendCommand(UUID p, String[] args) {
+		if (!net.authenticated(p)) {
+			boolean accounts = signin != null && signin.enabled();
+			return "!" + (accounts ? msg("sign-in-first-message", "Sign in to your PlebMc account first (Right Shift > Sign in on PlebClient)")
+					: msg("login-first-message", "Log in first (/login <password>)"));
+		}
+		String r = friends.command(p, args);
+		if (clients.contains(p)) {
+			friends.sendAll(p);
+		}
+		return r;
+	}
+
+	String chatPrefix() {
+		return prefix;
 	}
 
 	// ==================== account flags ====================

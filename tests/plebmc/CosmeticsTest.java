@@ -37,8 +37,9 @@ public class CosmeticsTest {
 		});
 		Cosmetics.init(null);
 		PluginChannels.onJoin();
-		check(sent.size() == 2 && sent.get(0).contains("\"open\"") && sent.get(1).equals("{\"type\":\"signin\"}"),
-				"join asks the server for the shop state and the account sign-in");
+		check(sent.size() == 3 && sent.get(0).contains("\"open\"") && sent.get(1).equals("{\"type\":\"signin\"}")
+				&& sent.get(2).equals("{\"type\":\"friends\",\"action\":\"open\"}"),
+				"join asks the server for the shop state, the account sign-in and the friends lists");
 		check(!Cosmetics.serverSupported() && Cosmetics.coins() == -1, "no server support before a message");
 		check(Cosmetics.catalog("hat").size() > 0 && Cosmetics.catalog("cloak").size() > 0 && Cosmetics.catalog("trail").isEmpty(), "default catalog (no trails)");
 		check(Cosmetics.collections().size() == 2 && Cosmetics.catalog("hat", "plebmc").size() == Cosmetics.catalog("hat").size()

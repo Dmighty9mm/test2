@@ -388,6 +388,9 @@ NEWS_NOTICE_DAYS = 7           # the homepage points at a news post this many da
 # LiteBans punishments, sent by PlebioAPI on the proxy
 PUNISH_KINDS = ("ban", "mute", "warn", "kick")
 PUNISH_STATUSES = ("active", "expired", "removed")
+# player reports from the PlebClient Friends screen, sent by PlebioAPI
+REPORT_REASONS = ("cheating", "chat", "griefing", "name", "skin", "teaming", "other")
+REPORT_STATUSES = ("open", "resolved", "dismissed")
 PNG_SIG = b"\x89PNG\r\n\x1a\n"
 SKIN_FRESH = 24 * 3600        # look a Minecraft account's skin up again after a day
 SKIN_MISS = 6 * 3600          # and a name without one after six hours
@@ -605,6 +608,21 @@ CREATE TABLE IF NOT EXISTS punishments (
   PRIMARY KEY (kind, id)
 );
 CREATE INDEX IF NOT EXISTS punishments_at ON punishments(at);
+CREATE TABLE IF NOT EXISTS reports (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at INTEGER NOT NULL,
+  reporter TEXT NOT NULL DEFAULT '',
+  reporter_name TEXT NOT NULL DEFAULT '',
+  target TEXT NOT NULL DEFAULT '',
+  target_name TEXT NOT NULL DEFAULT '',
+  reason TEXT NOT NULL DEFAULT 'other',
+  details TEXT NOT NULL DEFAULT '',
+  server TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'open',
+  handled_by TEXT NOT NULL DEFAULT '',
+  handled_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS reports_at ON reports(at);
 CREATE TABLE IF NOT EXISTS client_seen (
   day INTEGER NOT NULL,
   version TEXT NOT NULL,
@@ -2226,6 +2244,65 @@ class Panel:
                   "reason": st.get("reason", ""), "ever": bool(at), "full": st.get("full", 0)}
         return {"ok": True, "items": items, "total": total, "more": offset + len(items) < total, "counts": counts, "source": source}
 
+    # ---------- player reports (PlebClient Friends screen, sent by PlebioAPI) ----------
+
+    def report_add(self, body):
+        def text(v, limit):
+            return "" if v is None else str(v).replace("\x00", "")[:limit]
+        reason = text(body.get("reason"), 16).lower()
+        if reason not in REPORT_REASONS:
+            reason = "other"
+        target_name = text(body.get("targetName"), 32)
+        if not target_name:
+            raise ApiError(400, "No player.")
+        rid = self.db.run("INSERT INTO reports(at,reporter,reporter_name,target,target_name,reason,details,server) "
+                             "VALUES(?,?,?,?,?,?,?,?)", self.now(), text(body.get("reporter"), 36).lower(),
+                             text(body.get("reporterName"), 32), text(body.get("target"), 36).lower(), target_name, reason,
+                             text(body.get("details"), 500), text(body.get("server"), 64)).lastrowid
+        return {"ok": True, "id": rid}
+
+    def reports_page(self, q="", status="", offset=0):
+        where, args = ["1=1"], []
+        if status in REPORT_STATUSES:
+            where.append("status=?")
+            args.append(status)
+        q = str(q or "").strip()[:60]
+        if q:
+            like = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            where.append("(target_name LIKE ? ESCAPE '\\' OR reporter_name LIKE ? ESCAPE '\\' OR details LIKE ? ESCAPE '\\' OR reason=?)")
+            args += [like, like, like, q.lower()]
+        where = " AND ".join(where)
+        offset = max(0, int(offset or 0))
+        total = self.db.one("SELECT COUNT(*) n FROM reports WHERE " + where, *args)["n"]
+        rows = self.db.all("SELECT * FROM reports WHERE " + where + " ORDER BY id DESC LIMIT ? OFFSET ?", *(args + [PAGE, offset]))
+        items = [{"id": r["id"], "at": r["at"], "reporter": r["reporter_name"], "target": r["target_name"],
+                  "targetUuid": r["target"], "reason": r["reason"], "details": r["details"], "server": r["server"],
+                  "status": r["status"], "handledBy": r["handled_by"], "handledAt": r["handled_at"],
+                  # how many open reports this player has in total: several people saying the same thing matters
+                  "against": self.db.one("SELECT COUNT(*) n FROM reports WHERE target_name=? COLLATE NOCASE AND status='open'",
+                                         r["target_name"])["n"]} for r in rows]
+        counts = {s: 0 for s in REPORT_STATUSES}
+        for r in self.db.all("SELECT status, COUNT(*) n FROM reports GROUP BY status"):
+            if r["status"] in counts:
+                counts[r["status"]] = r["n"]
+        return {"ok": True, "items": items, "total": total, "more": offset + len(items) < total, "counts": counts}
+
+    def report_set(self, actor, body):
+        try:
+            rid = int(body.get("id") or 0)
+        except (TypeError, ValueError):
+            rid = 0
+        status = body.get("status")
+        if status not in REPORT_STATUSES:
+            raise ApiError(400, "Unknown status.")
+        row = self.db.one("SELECT * FROM reports WHERE id=?", rid)
+        if not row:
+            raise ApiError(404, "No such report.")
+        self.db.run("UPDATE reports SET status=?, handled_by=?, handled_at=? WHERE id=?", status,
+                    "" if status == "open" else actor["name"], 0 if status == "open" else self.now(), rid)
+        self.audit(actor["name"], "reports", "report #%d on %s (%s): %s" % (rid, row["target_name"], row["reason"], status))
+        return {"ok": True}
+
     # ---------- the panel updating itself ----------
 
     def update_settings(self):
@@ -2998,6 +3075,13 @@ class Handler(BaseHTTPRequestHandler):
             self.web_user(role="admin")
             offset = one("offset")
             return self.send_json(200, p.punishments_page(one("q"), one("kind"), one("status"), int(offset) if offset.isdigit() else 0))
+        if method == "GET" and route == "admin/reports":
+            self.web_user(role="admin")
+            offset = one("offset")
+            return self.send_json(200, p.reports_page(one("q"), one("status"), int(offset) if offset.isdigit() else 0))
+        if method == "POST" and route == "admin/reports":
+            actor = self.web_user(role="admin")
+            return self.send_json(200, p.report_set(actor, self.body()))
         if method == "GET" and route == "admin/audit":
             self.web_user(role="admin")
             before = one("before")
@@ -3065,6 +3149,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_json(200, p.put_asset(b))
         if route == "punishments":
             return self.send_json(200, p.punishments_sync(b))
+        if route == "report":
+            return self.send_json(200, p.report_add(b))
         if route == "ack":
             for a in b.get("results") or []:
                 if isinstance(a, dict) and isinstance(a.get("id"), int):

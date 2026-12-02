@@ -83,6 +83,11 @@ final class PanelLink {
 		call("POST", "punishments", body);
 	}
 
+	/** A player report from the PlebClient Friends screen, for the panel's Reports page. */
+	void report(Map<String, Object> body) throws IOException {
+		call("POST", "report", body);
+	}
+
 	/** A game server's stats ({game, labels, players}), for the panel's Stats and Leaderboards pages. */
 	void stats(Map<String, Object> body) throws IOException {
 		call("POST", "stats", body);

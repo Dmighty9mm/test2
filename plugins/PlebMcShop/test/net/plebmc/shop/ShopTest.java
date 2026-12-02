@@ -605,7 +605,8 @@ public class ShopTest {
         int sl = StaffLockTest.run(dir, log);
         int ac = AccountsTest.run(dir, log);
         int pu = PunishmentsTest.run(dir, log);
+        int fr = FriendsTest.run(dir, log);
         ConfigUpdateTest.run();
-        System.exit(failed == 0 && q == 0 && sl == 0 && ac == 0 && pu == 0 ? 0 : 1);
+        System.exit(failed == 0 && q == 0 && sl == 0 && ac == 0 && pu == 0 && fr == 0 ? 0 : 1);
     }
 }

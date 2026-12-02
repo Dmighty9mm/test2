@@ -125,6 +125,8 @@ public final class BungeeShop extends Plugin implements Listener {
 			core = new ShopCore(bnet, new Store(new File(getDataFolder(), "players.yml"), getLogger()),
 					Cfg.load(cfg), getLogger());
 			core.folder(getDataFolder());
+			core.friendStore(new FriendStore(new File(getDataFolder(), "friends.yml"), getLogger()));
+			core.friends.reports = this::report;
 			staffLock = new StaffLock(new File(getDataFolder(), "staff-lock.yml"), getLogger());
 			adminPasswords = new StaffLock(new File(getDataFolder(), "admin-passwords.yml"), getLogger());
 			core.reloader = this::reload;
@@ -148,6 +150,9 @@ public final class BungeeShop extends Plugin implements Listener {
 		getProxy().getPluginManager().registerCommand(this, new AdminCommand());
 		getProxy().getPluginManager().registerCommand(this, new AdminLoginCommand());
 		getProxy().getPluginManager().registerCommand(this, new VoteCommand());
+		if (core.config.bool("friends.command", true)) {
+			getProxy().getPluginManager().registerCommand(this, new FriendCommand());
+		}
 		if (adminPasswordRequired() && adminPasswords.all().isEmpty()) {
 			getLogger().warning("Admin menu is OFF for everyone until you set an admin password in this console:"
 					+ " pleb adminpass set <name> <password>  (then in game: /login, then /adminlogin <password>)");
@@ -364,6 +369,70 @@ public final class BungeeShop extends Plugin implements Listener {
 			t.setClickEvent(new net.md_5.bungee.api.chat.ClickEvent(net.md_5.bungee.api.chat.ClickEvent.Action.OPEN_URL, url));
 			sender.sendMessage(t);
 		}
+	}
+
+	/** /friend (alias /friends) for players on any client; PlebClient players also get the Friends screen. */
+	private final class FriendCommand extends Command implements TabExecutor {
+		FriendCommand() {
+			super("friend", null, "friends");
+		}
+
+		@Override
+		@SuppressWarnings("deprecation")
+		public void execute(CommandSender sender, String[] args) {
+			if (!(sender instanceof ProxiedPlayer)) {
+				sender.sendMessage(TextComponent.fromLegacyText("Only players have friends."));
+				return;
+			}
+			String r = core.friendCommand(((ProxiedPlayer) sender).getUniqueId(), args);
+			boolean bad = r.startsWith("!");
+			sender.sendMessage(TextComponent.fromLegacyText(core.chatPrefix()
+					+ ShopCore.color((bad ? "&c" + r.substring(1) : r))));
+		}
+
+		@Override
+		public Iterable<String> onTabComplete(CommandSender sender, String[] args) {
+			List<String> out = new ArrayList<>();
+			if (args.length == 1) {
+				for (String s : new String[] { "add", "accept", "deny", "remove", "list", "join", "invite", "block", "unblock" }) {
+					if (s.startsWith(args[0].toLowerCase(java.util.Locale.ROOT))) {
+						out.add(s);
+					}
+				}
+			} else if (args.length == 2) {
+				for (ProxiedPlayer p : getProxy().getPlayers()) {
+					if (p.getName().toLowerCase(java.util.Locale.ROOT).startsWith(args[1].toLowerCase(java.util.Locale.ROOT))) {
+						out.add(p.getName());
+					}
+				}
+			}
+			return out;
+		}
+	}
+
+	/** A player report from the Friends screen: kept in reports.log and sent to the panel's Reports page. */
+	private void report(Map<String, Object> r) {
+		File f = new File(getDataFolder(), "reports.log");
+		getProxy().getScheduler().runAsync(this, () -> {
+			String line = new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new java.util.Date()) + " "
+					+ gson.toJson(r) + System.lineSeparator();
+			synchronized (BungeeShop.this) {
+				try {
+					Files.write(f.toPath(), line.getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.CREATE,
+							java.nio.file.StandardOpenOption.APPEND);
+				} catch (IOException e) {
+					getLogger().warning("Couldn't write reports.log: " + e);
+				}
+			}
+			PanelLink link = panelLink;
+			if (accountsOn() && link != null && link.configured()) {
+				try {
+					link.report(r);
+				} catch (IOException e) {
+					getLogger().warning("Couldn't send the report to the panel (" + e.getMessage() + "); it's in reports.log");
+				}
+			}
+		});
 	}
 
 	private final class AdminLoginCommand extends Command {

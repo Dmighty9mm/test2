@@ -293,6 +293,14 @@ punishments that were lifted or deleted. IP addresses are never sent or stored. 
 PlebioAPI 2.3.0 or newer on the same proxy as LiteBans; `accounts.punishments: false` in
 PlebioAPI's `config.yml` turns it off.
 
+## Reports (admins)
+
+**Admin > Reports** lists the player reports sent from the PlebClient's Friends screen (Right Shift > Friends,
+pick a player, Report): who was reported, the reason (cheating, chat, griefing, name, skin, teaming, other),
+what happened, the server, who sent it and when, and how many open reports that player has. **Resolve** when
+it's dealt with, **Dismiss** when there's nothing to do, **Reopen** to take it back; each shows in the admin log.
+PlebioAPI sends them with the server key (it needs accounts on); it also keeps them in its `reports.log`.
+
 ## Ideas board (admins)
 
 **Admin > Ideas** is the team's own board, hidden from players. Make sections (it starts with

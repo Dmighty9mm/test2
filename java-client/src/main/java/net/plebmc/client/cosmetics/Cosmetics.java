@@ -221,6 +221,7 @@ public final class Cosmetics {
 	/** The PlebMc account sign-in (the server's panel). */
 	private static final PlebAccount pleb = new PlebAccount();
 	private static final Admin admin = new Admin();
+	private static final FriendList friends = new FriendList();
 	private static boolean serverSupport;
 	private static final Set<String> owned = new HashSet<>();
 	private static final Map<String, String> equipped = new HashMap<>();
@@ -253,6 +254,7 @@ public final class Cosmetics {
 				send(obj("type", "open"));
 				// is this name's PlebMc account signed in? (signs in with a saved token if there is one)
 				send(obj("type", "signin"));
+				send(obj("type", "friends", "action", "open"));
 			}
 
 			@Override
@@ -360,6 +362,7 @@ public final class Cosmetics {
 		account.clear();
 		pleb.clear();
 		admin.clear();
+		friends.clear();
 		dailyResetAt = 0;
 		weeklyResetAt = 0;
 		loginStreak = 0;
@@ -645,6 +648,8 @@ public final class Cosmetics {
 			signinUpdate(m);
 		} else if ("admin".equals(type)) {
 			admin.update(m);
+		} else if ("friends".equals(type)) {
+			friends.update(m);
 		} else if ("notify".equals(type)) {
 			if (m.containsKey("coins")) {
 				coins = Math.max(0, num(m.get("coins"), 0));
@@ -871,6 +876,38 @@ public final class Cosmetics {
 		}
 		admin.pending = true;
 		admin.version++;
+		return send(m);
+	}
+
+	/** The Friends screen's data. */
+	public static FriendList friends() {
+		return friends;
+	}
+
+	/** Asks for every friends list again. */
+	public static boolean friendsOpen() {
+		return send(obj("type", "friends", "action", "open"));
+	}
+
+	/**
+	 * A friends action: add (name), accept, decline, cancel, remove, favorite
+	 * (on), note (text), group (group), group-create, group-delete, block,
+	 * unblock, report (reason, details), invite, join, search (query), profile
+	 * or settings (requests, showServer, join, alerts). {@code player} is a uuid
+	 * or null.
+	 */
+	public static boolean friendAction(String action, String player, Object... kv) {
+		Map<String, Object> m = obj("type", "friends", "action", action);
+		if (player != null) {
+			m.put("uuid", player);
+		}
+		for (int i = 0; i + 1 < kv.length; i += 2) {
+			m.put(String.valueOf(kv[i]), kv[i + 1]);
+		}
+		if (!"search".equals(action) && !"profile".equals(action)) {
+			friends.pending = true;
+			friends.version++;
+		}
 		return send(m);
 	}
 
