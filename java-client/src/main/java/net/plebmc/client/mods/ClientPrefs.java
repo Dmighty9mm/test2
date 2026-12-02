@@ -101,6 +101,8 @@ public final class ClientPrefs {
 	public boolean hudShadow = true;
 	/** HUD editor: elements snap to edges, the center and each other, and don't overlap (hold Shift to place freely). */
 	public boolean hudSnap = true;
+	/** HUD editor: show a grid and snap to it. */
+	public boolean hudGrid = false;
 
 	// ---- behavior ----
 	public static final String[] OPENS = { "Home", "Mods", "Quests", "Shop" };
@@ -262,6 +264,7 @@ public final class ClientPrefs {
 		toastTime = d.toastTime;
 		hudShadow = d.hudShadow;
 		hudSnap = d.hudSnap;
+		hudGrid = d.hudGrid;
 		shiftOpens = d.shiftOpens;
 		rgbText = d.rgbText;
 		cleanHolograms = d.cleanHolograms;
@@ -318,6 +321,7 @@ public final class ClientPrefs {
 		toastTime = idx(m.get("toastTime"), toastTime, TOAST_SECONDS.length);
 		hudShadow = ProtoValues.asBool(m.get("hudShadow"), hudShadow);
 		hudSnap = ProtoValues.asBool(m.get("hudSnap"), hudSnap);
+		hudGrid = ProtoValues.asBool(m.get("hudGrid"), hudGrid);
 		shiftOpens = idx(m.get("shiftOpens"), shiftOpens, OPENS.length);
 		rgbText = ProtoValues.asBool(m.get("rgbText"), rgbText);
 		cleanHolograms = ProtoValues.asBool(m.get("cleanHolograms"), cleanHolograms);
@@ -363,6 +367,7 @@ public final class ClientPrefs {
 		m.put("toastTime", (double) toastTime);
 		m.put("hudShadow", hudShadow);
 		m.put("hudSnap", hudSnap);
+		m.put("hudGrid", hudGrid);
 		m.put("shiftOpens", (double) shiftOpens);
 		m.put("rgbText", rgbText);
 		m.put("cleanHolograms", cleanHolograms);
