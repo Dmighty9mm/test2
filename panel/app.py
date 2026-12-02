@@ -57,6 +57,8 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
+# pages Client Studio shows in a frame (the makers): only these may be framed, and only by this site
+FRAMEABLE = {os.path.join(STATIC, "tools", n) for n in ("hat.html", "cloak.html")}
 
 NAME_RE = re.compile(r"^[A-Za-z0-9_]{3,16}$")
 MIN_PASSWORD = 8
@@ -383,7 +385,7 @@ MAX_IDEA = 4000
 # /download -> /#downloads and friends (the site's pages live after the #)
 PAGE_LINKS = {"download": "downloads", "downloads": "downloads", "leaderboard": "leaderboard", "leaderboards": "leaderboard",
               "stats": "stats", "shop": "shop", "news": "news", "vote": "vote", "login": "login", "register": "register",
-              "account": "me"}
+              "account": "me", "studio": "/static/tools/studio.html"}
 NEWS_NOTICE_DAYS = 7           # the homepage points at a news post this many days after it went up
 # LiteBans punishments, sent by PlebioAPI on the proxy
 PUNISH_KINDS = ("ban", "mute", "warn", "kick")
@@ -2580,13 +2582,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Access-Control-Allow-Headers", "Content-Type")
         self.send_header("Access-Control-Max-Age", "86400")
 
-    def security_headers(self):
+    def security_headers(self, frame_self=False):
+        # the makers run inside Client Studio, a page on this same site: only they may be framed, and only by us
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("X-Frame-Options", "SAMEORIGIN" if frame_self else "DENY")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("Content-Security-Policy",
                          "default-src 'self'; img-src 'self' data: blob: https:; style-src 'self' 'unsafe-inline'; worker-src 'self' blob:; "
-                         "script-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+                         "script-src 'self'; frame-ancestors " + ("'self'" if frame_self else "'none'") + "; base-uri 'none'; form-action 'self'")
 
     def download(self, kind):
         """A download button. An HTML file (PlebClient JS) is passed through so the browser saves it instead of
@@ -2744,7 +2747,7 @@ class Handler(BaseHTTPRequestHandler):
         page = PAGE_LINKS.get(path.strip("/").lower())
         if page:
             self.send_response(302)
-            self.send_header("Location", "/#" + page)
+            self.send_header("Location", page if page.startswith("/") else "/#" + page)
             self.send_header("Content-Length", "0")
             self.send_header("Cache-Control", "no-cache")
             self.end_headers()
@@ -2766,7 +2769,7 @@ class Handler(BaseHTTPRequestHandler):
                          ("; charset=utf-8" if f.endswith((".html", ".js", ".css")) else ""))
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-cache")
-        self.security_headers()
+        self.security_headers(frame_self=f in FRAMEABLE)
         self.end_headers()
         self.wfile.write(data)
 

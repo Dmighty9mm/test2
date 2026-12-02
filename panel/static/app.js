@@ -292,7 +292,9 @@ function pager(container, load, render, opts = {}) {
 // ==================== shell ====================
 
 // [id, label, icon, needs: "me" (signed in), "admin" or "owner"]
-const NAV = [["home", "Home", "home"], ["downloads", "Download", "download"], ["leaderboard", "Leaderboards", "trophy"], ["stats", "Stats", "chart"], ["shop", "Shop", "bag"], ["news", "News", "megaphone"], ["vote", "Vote", "heart"]];
+const NAV = [["home", "Home", "home"], ["downloads", "Download", "download"], ["leaderboard", "Leaderboards", "trophy"], ["stats", "Stats", "chart"], ["shop", "Shop", "bag"], ["news", "News", "megaphone"], ["vote", "Vote", "heart"], ["studio", "Studio", "sparkle"]];
+// nav entries that are their own page, not a view of this one
+const NAV_PAGES = { studio: "/static/tools/studio.html" };
 const ADMIN_NAV = [["admin", "Dashboard", "grid"], ["server", "Server info", "server"], ["players", "Players", "users"], ["ranks", "Ranks", "crown"], ["punishments", "Punishments", "shield"], ["announce", "Announcements", "megaphone"], ["ideas", "Ideas", "bulb"],
   ["site", "Site content", "edit", "owner"], ["makers", "Cosmetic makers", "hammer"], ["publish", "Publish to shop", "upload"], ["client", "Updates", "refresh"], ["audit", "Admin log", "list"]];
 const ADMIN_VIEWS = new Set(["admin", "server", "players", "player", "ranks", "rank", "punishments", "announce", "ideas", "site", "makers", "publish", "client", "audit"]);
@@ -333,7 +335,7 @@ function setNav(view) {
     if (id === "vote" && !voteLinks().length) continue;
     const dot = id === "vote" && votesLeft() ? h("i", { class: "navdot", title: "You can vote today" }) : null;
     if (dot) { nav.append(h("a", { href: "#" + id, class: view === id ? "on" : null }, icon(ic), label, dot)); continue; }
-    nav.append(h("a", { href: "#" + id, class: view === id ? "on" : null }, icon(ic), label));
+    nav.append(h("a", { href: NAV_PAGES[id] || "#" + id, class: view === id ? "on" : null }, icon(ic), label));
   }
   if (isAdmin()) nav.append(h("a", { href: "#admin", class: "admin-link" + (ADMIN_VIEWS.has(view) ? " on" : "") }, icon("shield"), "Admin"));
   if (content().discordUrl) nav.append(h("a", { href: content().discordUrl, target: "_blank", rel: "noopener" }, icon("discord"), "Discord"));
@@ -1193,6 +1195,8 @@ async function makersView() {
   }).catch((e) => message(designs, e.message));
   return h("div", {},
     h("div", { class: "tools" },
+      h("a", { class: "tool-card", href: "/static/tools/studio.html" }, icon("sparkle"), h("h2", {}, "Client Studio 2.0"),
+        h("span", { class: "muted" }, "Every maker in one place, with your designs, plus the Look and HUD Designer every player can use.")),
       h("a", { class: "tool-card", href: toolUrl("hat") }, icon("hat"), h("h2", {}, "Cosmetic Maker: hats"),
         h("span", { class: "muted" }, "Build a hat out of blocks right on a Minecraft head. Templates, mirror, recolor, undo, and a Blockbench export.")),
       h("a", { class: "tool-card", href: toolUrl("wings") }, icon("wings"), h("h2", {}, "Cosmetic Maker: wings"),

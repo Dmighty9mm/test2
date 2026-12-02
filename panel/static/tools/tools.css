@@ -42,3 +42,7 @@ pre.cfg { margin: 0; font: 12px/1.5 var(--mono); background: #070b10; border: 1p
 .guide { display: grid; gap: 6px; margin: 0; padding-left: 20px; color: var(--muted); }
 details summary { cursor: pointer; color: var(--muted); font-weight: 600; }
 .maker footer { color: var(--faint); font-size: 12px; }
+/* Inside Client Studio 2.0 (a frame): the studio shows the top bar */
+html.embed .toolbar { display: none; }
+html.embed .stage { top: 12px; }
+html.embed .maker { padding-top: 16px; }

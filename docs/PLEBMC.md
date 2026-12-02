@@ -613,6 +613,29 @@ on GitHub Pages:
 - **Client Studio** (`tools/client-studio/`): designs a crosshair, HUD and menu look and gives
   an "Import all" code for Settings > import.
 
+**Client Studio 2.0 (PlebClient 1.2)** is on the website at `/studio`
+(`panel/static/tools/studio.html`, also a **Studio** link in the top bar). It puts every maker in one
+page with a sidebar:
+
+- **Look** (every player): Client Studio's crosshair, menus and mods, plus the title screen and Right
+  Shift options. Only the settings you change go in the code.
+- **HUD Designer** (every player): all 23 HUD elements on a life-size game screen in GUI pixels.
+  Drag (snaps to the screen's edges and middle and to other elements, Alt for free), Shift-click or
+  box-select several, nudge with the arrow keys, align, space evenly, stack, lock, turn on and off.
+  Per element: X/Y, Size, Text color, Background, its labels; for all: brackets, bold/italic, text
+  shadow. Try the layout on 9 screen sizes and 5 backgrounds, undo/redo, presets (PvP, PlebNite,
+  Minimal, Streamer...), saved layouts in the browser. Positions are saved like the client saves
+  them (fractions, clamped on screen); a box against the right or bottom edge is saved as 1, so it
+  stays on that edge on every screen.
+- **Hats, Wings, Cloaks** (admins): the Cosmetic Maker and Cloak Maker, kept loaded while you switch
+  tools. Everyone else sees what they are and a link to the shop.
+
+**Export all** builds one code with the Look and the HUD layout for Settings > Import all.
+**Start from my settings** loads a code from PlebClient's Export all into both tools. The makers
+may be framed by the panel's own pages only (`X-Frame-Options: SAMEORIGIN` on `hat.html` and
+`cloak.html`, `DENY` everywhere else). No client change was needed: Import all already merges mod
+positions and options.
+
 ## Known limits
 
 - The Ping Equalizer, the server-switch reset (below) and the Forge chat hooks compile and
