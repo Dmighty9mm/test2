@@ -355,6 +355,15 @@ public abstract class RendererLivingEntity<T extends EntityLivingBase> extends R
 			float f2 = (float) (i >>> 16 & 255) / 255.0F;
 			float f3 = (float) (i >>> 8 & 255) / 255.0F;
 			float f4 = (float) (i & 255) / 255.0F;
+			float[] hit = flag1 ? net.plebmc.client.hud.PlebTweaks.hitColor(entitylivingbaseIn) : null; // PlebClient: Hit Color
+			if (hit != null) {
+				// mix the model toward the chosen color, like the desktop game's red
+				float keep = 1.0F - hit[3];
+				GlStateManager.setShaderBlendSrc(f1 * keep, f1 * keep, f1 * keep, 1.0F);
+				GlStateManager.setShaderBlendAdd(f2 * f1 * keep + hit[0] * hit[3], f3 * f1 * keep + hit[1] * hit[3],
+						f4 * f1 * keep + hit[2] * hit[3], 0.0f);
+				return true;
+			}
 			GlStateManager.setShaderBlendSrc(f1, f1, f1, 1.0F);
 			GlStateManager.setShaderBlendAdd(f2 * f1 + 0.4F, f3 * f1, f4 * f1, 0.0f);
 			return true;

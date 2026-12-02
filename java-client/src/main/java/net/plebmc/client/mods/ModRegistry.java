@@ -69,6 +69,10 @@ public final class ModRegistry {
         public final ExtraMods.CenteredInventory centeredInventory = add(new ExtraMods.CenteredInventory());
         public final ExtraMods.Freelook freelook = add(new ExtraMods.Freelook());
         public final ExtraMods.ReachDisplay reach = add(new ExtraMods.ReachDisplay());
+        public final CombatMods.HitColor hitColor = add(new CombatMods.HitColor());
+        public final CombatMods.HitSound hitSound = add(new CombatMods.HitSound());
+        public final CombatMods.ComboCounter combo = add(new CombatMods.ComboCounter());
+        public final CombatMods.KillSound killSound = add(new CombatMods.KillSound());
 
         private <T extends Mod> T add(T m) {
                 mods.add(m);

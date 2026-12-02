@@ -238,6 +238,15 @@ public final class SettingsScreen extends PlebScreen {
 					saved(() -> pr.hudTextStyle = wrap(pr.hudTextStyle + 1, ClientPrefs.HUD_TEXT_STYLES.length)),
 					saved(() -> pr.hudTextStyle = wrap(pr.hudTextStyle - 1, ClientPrefs.HUD_TEXT_STYLES.length))), clip);
 			y += step;
+			add(toggle("Hide while typing", "Hide the HUD mods while the chat box is open", lx, y, lw, h,
+					() -> pr.hudHideTyping, saved(() -> pr.hudHideTyping = !pr.hudHideTyping)), clip);
+			y += step;
+			add(toggle("Hide in inventory", "Hide the HUD mods in your inventory, chests and other containers", lx, y, lw, h,
+					() -> pr.hudHideInventory, saved(() -> pr.hudHideInventory = !pr.hudHideInventory)), clip);
+			y += step;
+			add(toggle("Hide in menus", "Hide the HUD mods in the pause menu and every other menu", lx, y, lw, h,
+					() -> pr.hudHideMenus, saved(() -> pr.hudHideMenus = !pr.hudHideMenus)), clip);
+			y += step;
 			Button edit = button("Open HUD editor", lx, y, lw, 20, () -> this.mc.displayGuiScreen(new HudEditorScreen(this)));
 			edit.style(Style.PRIMARY).icon("drag");
 			add(edit, clip);

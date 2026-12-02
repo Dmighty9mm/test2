@@ -98,6 +98,21 @@ public final class ClientPrefs {
 	public boolean hudSnap = true;
 	/** HUD editor: show a grid and snap to it. */
 	public boolean hudGrid = false;
+	/** Hide the HUD mods while the chat box is open. */
+	public boolean hudHideTyping = false;
+	/** Hide the HUD mods in the inventory, chests and other containers. */
+	public boolean hudHideInventory = false;
+	/** Hide the HUD mods in every other menu (pause menu, settings...). */
+	public boolean hudHideMenus = false;
+
+	/** The kinds of screen the HUD can be hidden in. */
+	public static final int SCREEN_NONE = 0, SCREEN_CHAT = 1, SCREEN_INVENTORY = 2, SCREEN_MENU = 3;
+
+	/** True when the HUD mods should stay hidden on this kind of screen. */
+	public boolean hideHudOn(int screen) {
+		return screen == SCREEN_CHAT ? hudHideTyping
+				: screen == SCREEN_INVENTORY ? hudHideInventory : screen == SCREEN_MENU && hudHideMenus;
+	}
 
 	// ---- custom items ----
 	/** Server guns, ammo and medkits from the resource pack, plus totems and netherite. On by default. */
@@ -264,6 +279,9 @@ public final class ClientPrefs {
 		hudShadow = d.hudShadow;
 		hudSnap = d.hudSnap;
 		hudGrid = d.hudGrid;
+		hudHideTyping = d.hudHideTyping;
+		hudHideInventory = d.hudHideInventory;
+		hudHideMenus = d.hudHideMenus;
 		shiftOpens = d.shiftOpens;
 		rgbText = d.rgbText;
 		cleanHolograms = d.cleanHolograms;
@@ -321,6 +339,9 @@ public final class ClientPrefs {
 		hudShadow = ProtoValues.asBool(m.get("hudShadow"), hudShadow);
 		hudSnap = ProtoValues.asBool(m.get("hudSnap"), hudSnap);
 		hudGrid = ProtoValues.asBool(m.get("hudGrid"), hudGrid);
+		hudHideTyping = ProtoValues.asBool(m.get("hudHideTyping"), hudHideTyping);
+		hudHideInventory = ProtoValues.asBool(m.get("hudHideInventory"), hudHideInventory);
+		hudHideMenus = ProtoValues.asBool(m.get("hudHideMenus"), hudHideMenus);
 		shiftOpens = idx(m.get("shiftOpens"), shiftOpens, OPENS.length);
 		rgbText = ProtoValues.asBool(m.get("rgbText"), rgbText);
 		cleanHolograms = ProtoValues.asBool(m.get("cleanHolograms"), cleanHolograms);
@@ -367,6 +388,9 @@ public final class ClientPrefs {
 		m.put("hudShadow", hudShadow);
 		m.put("hudSnap", hudSnap);
 		m.put("hudGrid", hudGrid);
+		m.put("hudHideTyping", hudHideTyping);
+		m.put("hudHideInventory", hudHideInventory);
+		m.put("hudHideMenus", hudHideMenus);
 		m.put("shiftOpens", (double) shiftOpens);
 		m.put("rgbText", rgbText);
 		m.put("cleanHolograms", cleanHolograms);

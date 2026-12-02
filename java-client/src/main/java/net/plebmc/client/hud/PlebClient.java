@@ -297,11 +297,13 @@ public final class PlebClient {
 		try {
 			if (mc.theWorld == null || mc.thePlayer == null) {
 				gameTicks = 0;
+				net.plebmc.client.mods.CombatMods.TRACKER.reset();
 				mods.pingEqualizer.reset();
 				net.plebmc.forge.PingDelay.delayMs = 0;
 				return;
 			}
 			gameTicks++;
+			PlebTweaks.combatTick();
 			// the zoom key is read once a tick, so the cinematic camera follows it here
 			// (it used to wait for the HUD's next draw, and never came with the HUD hidden)
 			syncZoomCamera();
@@ -702,7 +704,7 @@ public final class PlebClient {
 			ApolloOverlay.INSTANCE.render(guiW, guiH, now, have, ex, ey, ez, yaw, pitch, fov, mc.displayWidth,
 					mc.displayHeight, partialTicks);
 			if (!(mc.currentScreen instanceof HudEditorScreen)
-					&& !mc.gameSettings.showDebugInfo) {
+					&& !mc.gameSettings.showDebugInfo && !ClientPrefs.get().hideHudOn(screenKind(mc.currentScreen))) {
 				lowHealth(guiW, guiH);
 				for (Mod m : mods.all()) {
 					if (m.hasHud() && m.isActive()) {
@@ -722,6 +724,20 @@ public final class PlebClient {
 		} catch (Throwable t) {
 			LOG.warn("vote alert failed: " + t);
 		}
+	}
+
+	/** What kind of screen is open, for the Hide HUD options (Settings > HUD). */
+	static int screenKind(net.minecraft.client.gui.GuiScreen s) {
+		if (s == null) {
+			return ClientPrefs.SCREEN_NONE;
+		}
+		if (s instanceof net.minecraft.client.gui.GuiChat) {
+			return ClientPrefs.SCREEN_CHAT;
+		}
+		if (s instanceof net.minecraft.client.gui.inventory.GuiContainer) {
+			return ClientPrefs.SCREEN_INVENTORY;
+		}
+		return ClientPrefs.SCREEN_MENU;
 	}
 
 	/** Draws one HUD box at its saved position; returns {x, y, w, h}. */

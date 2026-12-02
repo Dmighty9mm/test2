@@ -6,7 +6,7 @@ plugins {
 }
 
 group = "net.plebmc"
-version = "1.1.0"
+version = "1.2.0"
 val modid = "plebmc"
 
 java { toolchain.languageVersion.set(JavaLanguageVersion.of(8)) }

@@ -209,6 +209,24 @@ storage, `config/plebmc/` on Forge).
 | Centered Inventory | `centered-inventory` | on | Potion effects no longer push the inventory to the right |
 | Freelook | `freelook` | off | Hold (or toggle) a key, Left Alt by default, to look around in third person without turning your character; optional inverted pitch |
 | Reach Display | `reach-display` | off | How far away your last hit landed, in blocks, for a few seconds after the hit |
+| Hit Color | `hit-color` | off | The flash a player or mob gets when it is hurt, in any of 12 colors (including the accent color and Chroma) at 15% to 75% strength, for everyone or only players |
+| Hit Sound | `hit-sound` | off | Plays a sound (Ding, Arrow hit, Click, Pling, Hi-hat, Bass, Harp, Iron hit) each time one of your hits lands, with volume, pitch and players-only options |
+| Combo Counter | `combo-counter` | off | HUD: how many hits you have landed in a row without getting hit. It ends after 2 to 10 seconds without a hit (your choice) or when you get hit |
+| Kill Sound | `kill-sound` | off | Plays a sound (Level up, Ding, Anvil, Firework, Twinkle, Blaze, Ghast, Explosion, Wither, Dragon) when a player or mob you hit dies |
+
+**Landed hits.** Hit Sound and Combo Counter only count a hit once the server confirms it: the
+target's hurt animation has to start within a second of your swing. A swing that misses, or one
+that lands while the target is still invulnerable from the last hit, doesn't count. A kill is
+something you hurt dying within four seconds of your last hit on it; a killing blow plays only
+the kill sound. The tracker is `CombatMods.Tracker`, fed by `PlebTweaks.onAttack` and
+`PlebTweaks.combatTick` (every game tick). Hit Color is hooked into
+`RendererLivingEntity.setBrightness` (browser: the overlay mixes the model toward the color;
+Forge: `MixinRendererLivingEntity` rewrites the color the game passes to the texture blend).
+
+**Hide HUD.** Settings > HUD has **Hide while typing** (chat open), **Hide in inventory** (the
+inventory, chests and every other container) and **Hide in menus** (the pause menu and every
+other screen). They hide PlebClient's HUD mods, not the game's own hotbar, and are all off by
+default.
 
 **Labels.** Every HUD mod that shows text has its label as a setting: the text can be changed
 (for example Coordinates has one each for X, Y, Z and Facing, FPS has its " FPS" suffix, Ping
@@ -513,7 +531,7 @@ updates on the website. "Download update" on the client's update screen fetches 
 platform's build from the website's Downloads page (`/api/dl/offline`, `/api/dl/wasm` or
 `/api/dl/forge-1.8.9`), and **Website** opens the Downloads page. If the owner typed a link
 of their own under Client updates, the button opens that link instead. The Windows app opens
-the Downloads page. Each build's version is `UpdateCheck.VERSION` (1.0 for the first public release, 1.1 now; raise it per release, together with `projectForkVersion` in `client-u53/overlay/.../EaglercraftVersion.java`). The browser client reports the brand string **PlebClient 1.1** (name and PlebClient version; the Eagler client version stays `u53`) to Eaglercraft servers, with its own brand UUID `a8621e2b-c62f-3e4f-b5e0-682d06aa1a61` (made from `PlebClient`, the same in every release), so EaglerXServer and EaglerXPlan no longer list it as vanilla Eagler. EaglercraftX's own update checker is off (`enableUpdateService = false`): PlebClient has its own. Version numbers started over at 1.0: the website drops its records of 2.x clients once, and a Latest or Minimum version of 2.0 or above goes back to 1.0 (`reset_client_versions` in `panel/app.py`).
+the Downloads page. Each build's version is `UpdateCheck.VERSION` (1.0 for the first public release, 1.1 next, 1.2 now; raise it per release, together with `projectForkVersion` in `client-u53/overlay/.../EaglercraftVersion.java`). The browser client reports the brand string **PlebClient 1.2** (name and PlebClient version; the Eagler client version stays `u53`) to Eaglercraft servers, with its own brand UUID `a8621e2b-c62f-3e4f-b5e0-682d06aa1a61` (made from `PlebClient`, the same in every release), so EaglerXServer and EaglerXPlan no longer list it as vanilla Eagler. EaglercraftX's own update checker is off (`enableUpdateService = false`): PlebClient has its own. Version numbers started over at 1.0: the website drops its records of 2.x clients once, and a Latest or Minimum version of 2.0 or above goes back to 1.0 (`reset_client_versions` in `panel/app.py`).
 
 ### Skin and cape are kept
 
