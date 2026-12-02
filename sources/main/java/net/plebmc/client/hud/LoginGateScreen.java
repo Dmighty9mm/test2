@@ -230,7 +230,7 @@ public final class LoginGateScreen extends PlebScreen {
 		int my2 = wy + wh - 46;
 		String msg = ClientSession.message;
 		if (ClientSession.pending) {
-			Ui.icon("clock", x, my2 + 1, 1, Ui.MUTED);
+			Loading.spinner(x + 4, my2 + 5, 4, Ui.accent());
 			Ui.text("Talking to the account server...", x + 12, my2 + 2, Ui.MUTED);
 		} else if (msg != null) {
 			boolean ok = ClientSession.messageOk;

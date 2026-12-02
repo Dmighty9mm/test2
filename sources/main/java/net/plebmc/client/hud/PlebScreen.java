@@ -15,11 +15,12 @@ import net.plebmc.client.cosmetics.Cosmetics;
 import net.plebmc.client.mods.ClientPrefs;
 
 /**
- * Base for every PlebMc screen: the backdrop, an opening animation, PlebMc
+ * Base for every PlebMc screen: the backdrop, screen transitions (in when a
+ * screen opens, out when it closes, in the style picked in Settings), PlebMc
  * widgets (buttons, toggles, tabs, choice buttons) with eased hover states,
- * tooltips, mouse-wheel scrolling and a shared header. Each screen builds
- * its own layout in {@link #build}; this class only gives them the same
- * look and feel.
+ * list rows that cascade in when a page loads, tooltips, smooth scrolling
+ * and a shared header. Each screen builds its own layout in {@link #build};
+ * this class only gives them the same look and feel.
  */
 public abstract class PlebScreen extends GuiScreen {
 
@@ -437,6 +438,9 @@ public abstract class PlebScreen extends GuiScreen {
 	@Override
 	protected void mouseClickMove(int mx, int my, int button, long held) {
 		super.mouseClickMove(mx, my, button, held);
+		if (barDrag != null) {
+			barDrag.dragTo(my);
+		}
 		if (dragging != null) {
 			dragging.dragTo(mx);
 		}
@@ -445,6 +449,7 @@ public abstract class PlebScreen extends GuiScreen {
 	@Override
 	protected void mouseReleased(int mx, int my, int state) {
 		super.mouseReleased(mx, my, state);
+		barDrag = null;
 		if (dragging != null) {
 			Slider s = dragging;
 			dragging = null;
@@ -512,10 +517,25 @@ public abstract class PlebScreen extends GuiScreen {
 
 	@Override
 	public final void initGui() {
-		if (openedAt == 0) {
-			openedAt = System.currentTimeMillis();
+		if (!entered) {
+			// shown (again): a resize also calls initGui, but doesn't replay the transition
+			entered = true;
+			long now = System.currentTimeMillis();
+			openedAt = now;
+			pageAt = now;
+			closingAt = 0;
+			enteringBack = now - navBackAt < 600;
+			// screens that override opened() to stay still (HUD editor, video) or animate themselves skip transitions
+			ownMotion = opened() >= 1f;
 		}
 		rebuild();
+	}
+
+	@Override
+	public void onGuiClosed() {
+		super.onGuiClosed();
+		entered = false;
+		barDrag = null;
 	}
 
 	private List<String> keepText = new ArrayList<>();
@@ -548,9 +568,51 @@ public abstract class PlebScreen extends GuiScreen {
 		if (!ClientPrefs.get().animations) {
 			return 1f;
 		}
-		float t = (System.currentTimeMillis() - openedAt) / 200f;
-		t = Math.max(0f, Math.min(1f, t));
-		return 1f - (1f - t) * (1f - t) * (1f - t);
+		return Transitions.out((System.currentTimeMillis() - openedAt) / (float) Transitions.ENTER_MS);
+	}
+
+	// ==================== transitions ====================
+
+	/** True between initGui and onGuiClosed. */
+	private boolean entered;
+	/** When the screen started closing (its out transition), or 0. */
+	private long closingAt;
+	/** This screen was opened by going back from a child screen. */
+	private boolean enteringBack;
+	/** The screen keeps still or runs its own animations: no transitions here. */
+	private boolean ownMotion;
+	/** When a screen last went back to its parent (the parent then comes in from the other side). */
+	private static long navBackAt;
+	/** When the list rows last started cascading in (open, tab switch). */
+	private long pageAt;
+	private long lastPageReset;
+
+	/** The transition style, or {@link Transitions#NONE} when this screen doesn't use one. */
+	private int transition() {
+		return ownMotion ? Transitions.NONE : Transitions.style();
+	}
+
+	/** True while the screen plays its out transition; input is ignored then. */
+	protected boolean closing() {
+		return closingAt != 0;
+	}
+
+	/** Replays the list cascade, like a new page loading (tab switches call this through {@link Scroll#reset}). */
+	protected void pageChanged() {
+		long now = System.currentTimeMillis();
+		if (now - lastPageReset > 400) { // typing in a search box doesn't restart it on every key
+			pageAt = now;
+		}
+		lastPageReset = now;
+	}
+
+	/** 0..1: how far list row {@code i} (in drawing order) has come in. */
+	private float rowIn(int i) {
+		if (transition() == Transitions.NONE || closingAt != 0) {
+			return 1f;
+		}
+		long delay = Math.min(i, 12) * Transitions.ROW_STAGGER_MS + (pageAt == openedAt ? 70 : 0);
+		return Transitions.out((System.currentTimeMillis() - pageAt - delay) / (float) Transitions.ROW_MS);
 	}
 
 	/** Moves {@code v} toward {@code target}; {@code speed} per second. Instant when animations are off. */
@@ -564,49 +626,102 @@ public abstract class PlebScreen extends GuiScreen {
 
 	private float frameDt;
 
+	/** Counts frames, so a scroll bar only takes clicks while it's drawn. */
+	private int frame;
+
 	@Override
 	public void drawScreen(int mx, int my, float pt) {
 		long now = System.currentTimeMillis();
 		frameDt = lastFrame == 0 ? 0f : (now - lastFrame) / 1000f;
 		lastFrame = now;
+		frame++;
 		mouseX = mx;
 		mouseY = my;
-		drawBackdrop();
-		float o = opened();
-		GlStateManager.pushMatrix();
-		GlStateManager.translate(0f, (1f - o) * 10f, 0f);
-		drawContent(mx, my, pt);
-		tooltip = null;
-		W top = hit(mx, my);
-		for (W w : widgets) {
-			if (!w.visible) {
-				continue;
-			}
-			w.hover = ease(w.hover, w == top && w.enabled ? 1f : 0f, 16f);
-			if (w.clip != null) {
-				if (w.y + w.h <= w.clip[1] || w.y >= w.clip[1] + w.clip[3]) {
-					w.offscreen();
-					continue; // scrolled out of view
-				}
-				Ui.clip(w.clip[0], w.clip[1], w.clip[2], w.clip[3], this.width, this.height);
-				w.draw(mx, my);
-				Ui.unclip();
+		boolean leave = false;
+		int style = transition();
+		Transitions.Frame t;
+		if (closingAt != 0) {
+			float c = (now - closingAt) / (float) Transitions.EXIT_MS;
+			leave = c >= 1f;
+			t = Transitions.exit(style, Math.min(1f, c));
+		} else {
+			t = style == Transitions.NONE ? null : Transitions.enter(style, opened(), enteringBack);
+		}
+		// from the game into a menu (or back out to the game) the dark backdrop fades too
+		boolean fadeBack = t != null && this.mc != null && this.mc.theWorld != null && this.parent == null
+				&& (closingAt != 0 || !enteringBack);
+		float keepFade = Draw.fade;
+		try {
+			// (multiplied: a screen may already fade itself around this call)
+			Draw.fade = keepFade * (fadeBack ? t.alpha : 1f);
+			drawBackdrop();
+			Draw.fade = keepFade * (t == null ? 1f : t.alpha);
+			GlStateManager.pushMatrix();
+			if (t == null) {
+				GlStateManager.translate(0f, (1f - opened()) * 10f, 0f);
 			} else {
-				w.draw(mx, my);
+				float cx = this.width / 2f, cy = this.height / 2f;
+				GlStateManager.translate(cx + t.dx, cy + t.dy, 0f);
+				GlStateManager.scale(t.scale, t.scale, 1f);
+				GlStateManager.translate(-cx, -cy, 0f);
 			}
-			if (w == top && w.tip != null) {
-				tooltip = w.tip;
+			drawContent(mx, my, pt);
+			tooltip = null;
+			W top = closingAt != 0 ? null : hit(mx, my);
+			float base = Draw.fade;
+			int row = 0;
+			for (W w : widgets) {
+				if (!w.visible) {
+					continue;
+				}
+				w.hover = ease(w.hover, w == top && w.enabled ? 1f : 0f, 16f);
+				if (w.clip != null) {
+					if (w.y + w.h <= w.clip[1] || w.y >= w.clip[1] + w.clip[3]) {
+						w.offscreen();
+						continue; // scrolled out of view
+					}
+					// list rows cascade in when the page loads
+					float in = rowIn(row++);
+					if (in <= 0.01f) {
+						continue;
+					}
+					Ui.clip(w.clip[0], w.clip[1], w.clip[2], w.clip[3], this.width, this.height);
+					if (in < 1f) {
+						Draw.fade = base * in;
+						GlStateManager.pushMatrix();
+						GlStateManager.translate(0f, (1f - in) * 8f, 0f);
+						w.draw(mx, my);
+						GlStateManager.popMatrix();
+						Draw.fade = base;
+					} else {
+						w.draw(mx, my);
+					}
+					Ui.unclip();
+				} else {
+					w.draw(mx, my);
+				}
+				if (w == top && w.tip != null) {
+					tooltip = w.tip;
+				}
 			}
+			if (t == null || t.alpha > 0.6f) {
+				for (GuiTextField f : fields) {
+					f.drawTextBox(); // the vanilla text box can't fade, so it shows once the screen mostly has
+				}
+			}
+			drawOverlay(mx, my, pt);
+			GlStateManager.popMatrix();
+		} finally {
+			Draw.fade = keepFade;
 		}
-		for (GuiTextField f : fields) {
-			f.drawTextBox();
-		}
-		drawOverlay(mx, my, pt);
-		GlStateManager.popMatrix();
-		if (tooltip != null) {
+		if (tooltip != null && closingAt == 0) {
 			drawTooltip(tooltip, mx, my);
 		}
 		EasterEggs.overlay(this.width, this.height);
+		if (leave) {
+			closingAt = Long.MAX_VALUE / 4; // only once
+			leave();
+		}
 	}
 
 	/** The widget under the mouse, or null. */
@@ -711,6 +826,17 @@ public abstract class PlebScreen extends GuiScreen {
 
 	@Override
 	protected void mouseClicked(int mx, int my, int button) {
+		if (closingAt != 0) {
+			return;
+		}
+		if (button == 0) {
+			for (Scroll s : scrolls) {
+				if (s.barHit(mx, my)) {
+					s.grab(my);
+					return;
+				}
+			}
+		}
 		for (GuiTextField f : fields) {
 			f.mouseClicked(mx, my, button);
 		}
@@ -739,7 +865,7 @@ public abstract class PlebScreen extends GuiScreen {
 	public void handleMouseInput() throws IOException {
 		super.handleMouseInput();
 		int d = Mouse.getEventDWheel();
-		if (d != 0) {
+		if (d != 0 && closingAt == 0 && barDrag == null) {
 			scrolled(mouseX, mouseY, d > 0 ? 1 : -1);
 		}
 	}
@@ -750,6 +876,13 @@ public abstract class PlebScreen extends GuiScreen {
 
 	@Override
 	protected void keyTyped(char c, int key) {
+		if (closingAt != 0) {
+			if (key == 1 || key == PlebClient.KEY_RSHIFT) {
+				closingAt = Long.MAX_VALUE / 4; // pressed again: skip the rest of the animation
+				leave();
+			}
+			return;
+		}
 		for (GuiTextField f : fields) {
 			if (f.isFocused()) {
 				if (key == 1) {
@@ -765,7 +898,37 @@ public abstract class PlebScreen extends GuiScreen {
 			back();
 			return;
 		}
+		if (pageKey(key)) {
+			return;
+		}
 		key(c, key);
+	}
+
+	/** Page Up / Page Down / Home / End scroll the list under the mouse (or the first one). */
+	private boolean pageKey(int key) {
+		if (key != 201 && key != 209 && key != 199 && key != 207) {
+			return false;
+		}
+		Scroll pick = null;
+		for (Scroll s : scrolls) {
+			if (!s.shown() || s.max() <= 0) {
+				continue;
+			}
+			if (pick == null || (mouseY >= s.top && mouseY < s.top + s.height)) {
+				pick = s;
+			}
+		}
+		if (pick == null) {
+			return false;
+		}
+		if (key == 199) {
+			pick.to(0);
+		} else if (key == 207) {
+			pick.to(pick.max());
+		} else {
+			pick.to(pick.target + (key == 209 ? 1 : -1) * Math.max(20, pick.height - 24));
+		}
+		return true;
 	}
 
 	/** A key with no text field focused. */
@@ -787,9 +950,21 @@ public abstract class PlebScreen extends GuiScreen {
 	protected void tick() {
 	}
 
-	/** Closes this screen and saves settings. */
+	/** Closes this screen and saves settings (after its out transition, when there is one). */
 	protected void back() {
+		if (closingAt != 0) {
+			return;
+		}
 		PlebClient.saveSettings();
+		if (transition() == Transitions.NONE || this.mc == null) {
+			leave();
+			return;
+		}
+		closingAt = System.currentTimeMillis();
+	}
+
+	private void leave() {
+		navBackAt = System.currentTimeMillis();
 		this.mc.displayGuiScreen(parent);
 		if (parent == null) {
 			this.mc.setIngameFocus();
@@ -803,13 +978,36 @@ public abstract class PlebScreen extends GuiScreen {
 
 	// ==================== scrolling ====================
 
-	/** A vertical scroll area: smooth offset, wheel and a draggable bar. */
+	/** Every scroll area on this screen (for the bar drag and the page keys). */
+	private final List<Scroll> scrolls = new ArrayList<>();
+	/** The scroll bar being dragged. */
+	private Scroll barDrag;
+
+	/**
+	 * A vertical scroll area: smooth offset, a wheel that speeds up when you
+	 * spin it fast, a soft bounce at the ends, Page Up / Page Down / Home /
+	 * End, and a bar you can drag or click.
+	 */
 	public final class Scroll {
 		public int top;
 		public int height;
 		public int content;
 		float offset;
 		float target;
+		/** The bounce past either end (pixels, springs back to 0). */
+		float over;
+		private long lastWheel;
+		private int lastDir;
+		private float speed = 1f;
+		private long movedAt;
+		private int barX;
+		private int barFrame = -10;
+		private float barHover;
+		private float grabAt;
+
+		public Scroll() {
+			scrolls.add(this);
+		}
 
 		public void set(int top, int height, int content) {
 			this.top = top;
@@ -828,21 +1026,55 @@ public abstract class PlebScreen extends GuiScreen {
 		}
 
 		public void wheel(int dir) {
-			target -= dir * 28;
+			long now = System.currentTimeMillis();
+			boolean smooth = Transitions.smoothScroll();
+			// spinning the wheel quickly speeds it up (up to 3x), one notch on its own stays precise
+			speed = smooth && dir == lastDir && now - lastWheel < 140 ? Math.min(3f, speed + 0.4f) : 1f;
+			lastWheel = now;
+			lastDir = dir;
+			float next = target - dir * 28 * speed;
+			if (smooth && max() > 0 && (next < 0 || next > max()) && (target <= 0 || target >= max())) {
+				over = Math.max(-14f, Math.min(14f, over - dir * 5f)); // already at the end: a little bounce
+			}
+			target = next;
 			clamp();
+			movedAt = now;
 		}
 
+		/** Scrolls smoothly to {@code y} (Page keys, a click on the bar's track). */
+		public void to(float y) {
+			target = y;
+			clamp();
+			movedAt = System.currentTimeMillis();
+		}
+
+		/** Back to the top, and the list cascades in again like a new page. */
 		public void reset() {
 			target = offset = 0;
+			over = 0;
+			pageChanged();
 		}
 
 		/** The pixel offset to draw at this frame. */
 		public int y() {
-			offset = ease(offset, target, 20f);
-			if (Math.abs(offset - target) < 0.5f) {
+			if (!Transitions.smoothScroll()) {
 				offset = target;
+				over = 0;
+			} else {
+				float was = offset;
+				offset = ease(offset, target, 18f);
+				if (Math.abs(offset - target) < 0.5f) {
+					offset = target;
+				}
+				if (offset != was) {
+					movedAt = System.currentTimeMillis();
+				}
+				over = ease(over, 0f, 10f);
+				if (Math.abs(over) < 0.3f) {
+					over = 0f;
+				}
 			}
-			return Math.round(offset);
+			return Math.round(offset + over);
 		}
 
 		/** True when a row from y to y+h (already scrolled) is fully inside the view. */
@@ -850,14 +1082,69 @@ public abstract class PlebScreen extends GuiScreen {
 			return y >= top && y + h <= top + height;
 		}
 
+		/** Drawn in the last frame or so (some screens only show a list now and then). */
+		boolean shown() {
+			return frame - barFrame <= 2;
+		}
+
+		private int thumbH() {
+			return Math.max(16, height * height / Math.max(1, content));
+		}
+
+		private int thumbY() {
+			float f = max() <= 0 ? 0f : Math.max(0f, Math.min(1f, offset / max()));
+			return top + Math.round((height - thumbH()) * f);
+		}
+
+		boolean barHit(int mx, int my) {
+			return shown() && max() > 0 && mx >= barX - 3 && mx <= barX + 5 && my >= top && my < top + height;
+		}
+
+		/** A click on the bar: grab the thumb, or jump there when the click is on the track. */
+		void grab(int my) {
+			int ty = thumbY();
+			int th = thumbH();
+			if (my < ty || my >= ty + th) {
+				grabAt = th / 2f; // the thumb's middle goes where you clicked, then follows the mouse
+				dragTo(my);
+				offset = target;
+			} else {
+				grabAt = my - ty;
+			}
+			barDrag = this;
+			over = 0;
+		}
+
+		void dragTo(int my) {
+			int room = height - thumbH();
+			if (room <= 0) {
+				return;
+			}
+			float f = (my - grabAt - top) / room;
+			target = offset = Math.max(0f, Math.min(1f, f)) * max();
+			movedAt = System.currentTimeMillis();
+		}
+
 		public void drawBar(int x) {
+			barX = x;
+			barFrame = frame;
 			if (max() <= 0) {
 				return;
 			}
-			int bh = Math.max(16, height * height / Math.max(1, content));
-			int by = top + Math.round((height - bh) * (offset / max()));
-			Ui.round(x, top, 3, height, 0x40000000);
-			Ui.round(x, by, 3, bh, Ui.alpha(Ui.accent(), 0xB0));
+			boolean hot = barDrag == this || (mouseX >= x - 3 && mouseX <= x + 5 && mouseY >= top && mouseY < top + height);
+			barHover = ease(barHover, hot ? 1f : 0f, 14f);
+			// the thumb is bright while scrolling or hovered, and settles to a quieter color when idle
+			long idle = System.currentTimeMillis() - movedAt;
+			float rest = idle < 900 ? 1f : Math.max(0.55f, 1f - (idle - 900) / 700f);
+			float vis = Math.max(rest, barHover);
+			int grow = Math.round(barHover * 2f);
+			int bx = x - grow / 2;
+			int bw = 3 + grow;
+			Ui.round(bx, top, bw, height, Ui.alpha(0xFF000000, 0x40 + Math.round(0x20 * barHover)));
+			int th = thumbH();
+			int ty = thumbY();
+			int col = Ui.mix(Ui.accent(), 0xFFFFFFFF, barHover * 0.25f);
+			Ui.round(bx, ty, bw, th, Ui.alpha(col, Math.round(0xC0 * vis)));
 		}
 	}
 }

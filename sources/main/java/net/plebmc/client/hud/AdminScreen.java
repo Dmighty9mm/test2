@@ -350,7 +350,11 @@ public final class AdminScreen extends PlebScreen {
 	private void center(String icon, String title, String text) {
 		int cx = wx + ww / 2;
 		int y = wy + 70;
-		Ui.icon(icon, cx - 13, y, 3, Ui.alpha(Ui.accent(), 0x90));
+		if ("clock".equals(icon)) {
+			Loading.spinner(cx, y + 12, 10, Ui.accent()); // still waiting on the server
+		} else {
+			Ui.icon(icon, cx - 13, y, 3, Ui.alpha(Ui.accent(), 0x90));
+		}
 		Ui.centered(title, cx, y + 34, Ui.TEXT);
 		List<String> lines = Ui.wrap(text, ww - 60);
 		for (int i = 0; i < lines.size(); i++) {

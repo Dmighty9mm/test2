@@ -33,6 +33,11 @@ public final class ClientPrefs {
 	public boolean modernMenus = true;
 	/** Click sounds in PlebClient menus. */
 	public boolean uiSounds = true;
+	public static final String[] TRANSITIONS = { "Slide up", "Slide", "Zoom", "Fade", "None" };
+	/** How menus come in and go out (when animations are on). */
+	public int menuTransition;
+	/** Lists glide when you scroll instead of jumping. */
+	public boolean smoothScroll = true;
 	public static final String[] BACKDROPS = { "Dim", "Dark", "Light" };
 	/** How much of the game shows behind menus. */
 	public int backdrop;
@@ -261,6 +266,8 @@ public final class ClientPrefs {
 		animations = d.animations;
 		modernMenus = d.modernMenus;
 		uiSounds = d.uiSounds;
+		menuTransition = d.menuTransition;
+		smoothScroll = d.smoothScroll;
 		backdrop = d.backdrop;
 		menuBackground = d.menuBackground;
 		windowOpacity = d.windowOpacity;
@@ -321,6 +328,8 @@ public final class ClientPrefs {
 		animations = ProtoValues.asBool(m.get("animations"), animations);
 		modernMenus = ProtoValues.asBool(m.get("modernMenus"), modernMenus);
 		uiSounds = ProtoValues.asBool(m.get("sounds"), uiSounds);
+		menuTransition = idx(m.get("menuTransition"), menuTransition, TRANSITIONS.length);
+		smoothScroll = ProtoValues.asBool(m.get("smoothScroll"), smoothScroll);
 		backdrop = idx(m.get("backdrop"), backdrop, BACKDROPS.length);
 		menuBackground = idx(m.get("menuBackground"), menuBackground, MENU_BACKGROUNDS.length);
 		windowOpacity = idx(m.get("windowOpacity"), windowOpacity, WINDOW_OPACITY.length);
@@ -370,6 +379,8 @@ public final class ClientPrefs {
 		m.put("animations", animations);
 		m.put("modernMenus", modernMenus);
 		m.put("sounds", uiSounds);
+		m.put("menuTransition", (double) menuTransition);
+		m.put("smoothScroll", smoothScroll);
 		m.put("backdrop", (double) backdrop);
 		m.put("menuBackground", (double) menuBackground);
 		m.put("windowOpacity", (double) windowOpacity);
