@@ -15,7 +15,7 @@ public class EaglercraftVersion {
 	// and the client no longer counts as vanilla Eagler.
 	// Keep projectForkVersion equal to net.plebmc.client.cosmetics.UpdateCheck.VERSION.
 	public static final String plebBrandName = "PlebClient";
-	public static final String projectForkVersion = "1.1";
+	public static final String projectForkVersion = "1.2";
 	public static final String projectForkName = plebBrandName + " " + projectForkVersion;
 	public static final String projectForkVendor = "PlebMc";
 	
